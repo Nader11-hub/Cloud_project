@@ -28,17 +28,15 @@ The service adheres strictly to the required two-component architecture:
 ---
 
 ## 3. Team Roles and Responsibilities
-*(Team size: 5–8 members as defined in Section 6, Table 4)*
+*(Team size: 5 members as defined in Section 6, Table 4)*
 
 | Role | Team Member Name | Primary Responsibility |
 |---|---|---|
-| **Team Lead** | *[Insert Name - e.g., Nader]* | Project planning, weekly syncs, Git repository management, TA coordination. |
-| **Application Developer** | *[Insert Name]* | Application logic (`app.py`), database schema, threat detection window. |
-| **VM Engineer** | *[Insert Name]* | Stage 1 VM setup, Nginx reverse proxy configuration, and Stage 4 DB VM. |
-| **Container Engineer** | *[Insert Name]* | Stage 2 containerization, Dockerfile, Docker networks, and volume persistence. |
-| **Kubernetes Engineer** | *[Insert Name]* | Stage 3 Minikube cluster deployment, ReplicaSets, self-healing, and Services. |
-| **Integration & Measurement Lead** | *[Insert Name]* | Stage 4 hybrid integration and metric benchmarks (Table 7). |
-| **Documentation & Demo Lead** | *[Insert Name]* | Technical report, architectural diagrams, README, and backup video (D6). |
+| **Team Lead & Cloud Architect** | Nader (Team Lead) | Project planning, architecture design, Git repository management, TA coordination. |
+| **Application & Security Developer** | *[Member 2]* | Application logic (`app.py`), database schema, brute-force sliding-window detection, RBAC. |
+| **VM & Infrastructure Engineer** | *[Member 3]* | Stage 1 VM setup, Nginx reverse proxy configuration, Systemd service, Stage 4 DB VM. |
+| **Container & DevOps Engineer** | *[Member 4]* | Stage 2 containerization, Dockerfile, Docker Compose, volume persistence, Docker networks. |
+| **Kubernetes & Hybrid Integration Lead** | *[Member 5]* | Stage 3 Minikube cluster deployment, ReplicaSets, self-healing, Stage 4 hybrid integration, benchmarks. |
 
 ---
 
