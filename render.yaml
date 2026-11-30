@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: login-monitor-soc
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /healthz
+    envVars:
+      - key: PORT
+        value: 5000
