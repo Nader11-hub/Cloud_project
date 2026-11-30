@@ -161,6 +161,7 @@ HTML_TEMPLATE = """
         </div>
     </header>
 
+    {% if logged_in %}
     <!-- STATS -->
     <div class="row g-3 mb-4">
         <div class="col-6 col-md-3"><div class="glass-card stat-card stat-cyan"><div class="stat-number">{{ stats.total }}</div><div class="stat-label"><i class="bi bi-activity"></i>&nbsp;Total Attempts</div></div></div>
@@ -168,6 +169,7 @@ HTML_TEMPLATE = """
         <div class="col-6 col-md-3"><div class="glass-card stat-card stat-green"><div class="stat-number">{{ stats.success }}</div><div class="stat-label"><i class="bi bi-check-circle"></i>&nbsp;Successful</div></div></div>
         <div class="col-6 col-md-3"><div class="glass-card stat-card stat-yellow"><div class="stat-number">{{ flagged_ips|length }}</div><div class="stat-label"><i class="bi bi-exclamation-triangle"></i>&nbsp;Active Threats</div></div></div>
     </div>
+    {% endif %}
 
     <!-- MAIN GRID -->
     <div class="row g-4">
@@ -192,6 +194,7 @@ HTML_TEMPLATE = """
                 </form>
             </div>
 
+            {% if logged_in %}
             <!-- Standalone Unblock IP Card -->
             <div class="glass-card p-4">
                 <div class="section-title"><i class="bi bi-shield-slash" style="color:var(--accent-yellow)"></i>&nbsp;Manual IP Unblock</div>
@@ -251,6 +254,7 @@ HTML_TEMPLATE = """
                 </div>
                 {% endif %}
             </div>
+            {% endif %}
         </div>
 
         <!-- Logs -->
@@ -295,7 +299,7 @@ HTML_TEMPLATE = """
                     <i class="bi bi-shield-lock" style="font-size:3.5rem;color:var(--accent-cyan);opacity:0.6;display:block;margin-bottom:1rem;"></i>
                     <div style="font-weight:700;letter-spacing:.05em;color:#cdd9e8;font-size:1.15rem;">AUTHENTICATION REQUIRED</div>
                     <div class="mt-2" style="font-size:.85rem;color:var(--text-dim);max-width:380px;margin:0 auto;line-height:1.6;">
-                        Security Audit Log is protected. Please authenticate via the terminal on the left with valid SOC credentials to view activity.
+                        Security metrics, threat detections, and audit logs are confidential. Please authenticate via the terminal on the left with valid credentials.
                     </div>
                     <div class="mt-3">
                         <span class="chip" style="border-color:rgba(0,212,255,0.25);color:var(--accent-cyan);font-size:.75rem;">
