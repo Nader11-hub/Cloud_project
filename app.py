@@ -258,12 +258,15 @@ HTML_TEMPLATE = """
             <div class="glass-card p-4 h-100">
                 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                     <div class="section-title mb-0"><i class="bi bi-journal-code" style="color:var(--accent-cyan)"></i>&nbsp;Security Audit Log</div>
+                    {% if logged_in %}
                     <div class="filter-group d-flex gap-1">
                         <button onclick="filterLogs('all')"     id="btn-all"     class="fbtn active">All&nbsp;<span style="opacity:.5">{{ stats.total }}</span></button>
                         <button onclick="filterLogs('FAILED')"  id="btn-FAILED"  class="fbtn">Failed&nbsp;<span style="opacity:.5">{{ stats.failed }}</span></button>
                         <button onclick="filterLogs('SUCCESS')" id="btn-SUCCESS" class="fbtn">Success&nbsp;<span style="opacity:.5">{{ stats.success }}</span></button>
                     </div>
+                    {% endif %}
                 </div>
+                {% if logged_in %}
                 <div class="table-responsive">
                     <table class="log-table w-100">
                         <thead><tr><th>Timestamp</th><th>Username</th><th>IP Address</th><th>Status</th></tr></thead>
@@ -285,6 +288,20 @@ HTML_TEMPLATE = """
                 <div class="d-flex justify-content-between align-items-center mt-3" style="font-size:.72rem;color:#2a4060;">
                     <span>Showing last {{ logs|length }} events</span>
                     <span><span class="pulse-dot" style="width:6px;height:6px;margin-right:4px;"></span>Live — refreshes in 30s</span>
+                </div>
+                {% endif %}
+                {% else %}
+                <div class="empty-state py-5 text-center">
+                    <i class="bi bi-shield-lock" style="font-size:3.5rem;color:var(--accent-cyan);opacity:0.6;display:block;margin-bottom:1rem;"></i>
+                    <div style="font-weight:700;letter-spacing:.05em;color:#cdd9e8;font-size:1.15rem;">AUTHENTICATION REQUIRED</div>
+                    <div class="mt-2" style="font-size:.85rem;color:var(--text-dim);max-width:380px;margin:0 auto;line-height:1.6;">
+                        Security Audit Log is protected. Please authenticate via the terminal on the left with valid SOC credentials to view activity.
+                    </div>
+                    <div class="mt-3">
+                        <span class="chip" style="border-color:rgba(0,212,255,0.25);color:var(--accent-cyan);font-size:.75rem;">
+                            <i class="bi bi-key"></i> Restricted Access
+                        </span>
+                    </div>
                 </div>
                 {% endif %}
             </div>
@@ -325,6 +342,9 @@ def index():
     message = request.args.get('message')
     alert_type = request.args.get('alert_type', 'info')
     
+    is_external = bool(request.headers.get('CF-Connecting-IP') or 'trycloudflare.com' in request.host)
+    is_local = not is_external
+
     role = session.get('role')
     is_admin = (role == 'admin') or (request.args.get('is_admin', 'false') == 'true')
     logged_in = (role in ['admin', 'analyst']) or (request.args.get('logged_in', 'false') == 'true')
@@ -368,14 +388,24 @@ def index():
         alert_type=alert_type,
         stats=stats,
         is_admin=is_admin,
-        logged_in=logged_in
+        logged_in=logged_in,
+        is_local=is_local
     )
 
 @app.route('/login', methods=['POST'])
 def login():
     username = request.form.get('username', '').strip()
     password = request.form.get('password', '').strip()
-    ip_address = request.headers.get('X-Forwarded-For', request.remote_addr)
+    
+    cf_ip = request.headers.get('CF-Connecting-IP')
+    xf_ip = request.headers.get('X-Forwarded-For')
+    if cf_ip:
+        ip_address = cf_ip.strip()
+    elif xf_ip:
+        ip_address = xf_ip.split(',')[0].strip()
+    else:
+        ip_address = request.remote_addr
+
     user_agent = request.headers.get('User-Agent', '')
 
     if username == 'admin' and password == 'cloud':
@@ -407,6 +437,8 @@ def logout():
 
 @app.route('/unblock', methods=['POST'])
 def unblock():
+    if session.get('role') != 'admin':
+        return redirect(url_for('index', message='Permission denied - Admin role required.', alert_type='danger'))
     target_ip = request.form.get('ip', '').strip()
     if target_ip:
         conn = get_db()
@@ -420,15 +452,19 @@ def unblock():
 
 @app.route('/clear-logs', methods=['POST'])
 def clear_logs():
+    if session.get('role') != 'admin':
+        return redirect(url_for('index', message='Permission denied - Admin role required.', alert_type='danger'))
     conn = get_db()
     conn.execute('DELETE FROM login_logs')
     conn.commit()
     conn.close()
     return redirect(url_for('index', message='All audit logs cleared.', alert_type='info'))
-    return redirect(url_for('index', message='All audit logs cleared.', alert_type='info'))
 
 @app.route('/api/logs')
 def api_logs():
+    role = session.get('role')
+    if role not in ['admin', 'analyst']:
+        return jsonify({'error': 'Unauthorized - login required'}), 401
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute('SELECT id, username, ip_address, status, timestamp FROM login_logs ORDER BY id DESC LIMIT 50')
