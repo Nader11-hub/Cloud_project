@@ -195,15 +195,22 @@ HTML_TEMPLATE = """
             </div>
 
             {% if logged_in %}
-            <!-- Standalone Unblock IP Card -->
+            <!-- Standalone IP Mitigation Card (Block & Unblock) -->
             <div class="glass-card p-4">
-                <div class="section-title"><i class="bi bi-shield-slash" style="color:var(--accent-yellow)"></i>&nbsp;Manual IP Unblock</div>
+                <div class="section-title"><i class="bi bi-shield-shaded" style="color:var(--accent-cyan)"></i>&nbsp;IP Access Mitigation</div>
                 {% if is_admin %}
-                <form action="/unblock" method="POST" class="d-flex gap-2">
-                    <input type="text" name="ip" class="form-control form-control-dark" placeholder="Enter IP (e.g. 192.168.1.10)" required>
-                    <button type="submit" class="btn" style="background:rgba(255,204,0,0.15);border:1px solid rgba(255,204,0,0.4);color:var(--accent-yellow);font-weight:600;font-size:.82rem;white-space:nowrap;border-radius:10px;">
-                        <i class="bi bi-unlock-fill"></i>&nbsp;Unblock IP
-                    </button>
+                <form method="POST">
+                    <div class="mb-2">
+                        <input type="text" name="ip" class="form-control form-control-dark" placeholder="Enter IP (e.g. 192.168.1.10)" required>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="submit" formaction="/block" class="btn flex-fill" style="background:rgba(255,68,102,0.15);border:1px solid rgba(255,68,102,0.4);color:var(--accent-red);font-weight:600;font-size:.82rem;border-radius:10px;padding:.45rem;">
+                            <i class="bi bi-slash-circle"></i>&nbsp;Block IP
+                        </button>
+                        <button type="submit" formaction="/unblock" class="btn flex-fill" style="background:rgba(255,204,0,0.15);border:1px solid rgba(255,204,0,0.4);color:var(--accent-yellow);font-weight:600;font-size:.82rem;border-radius:10px;padding:.45rem;">
+                            <i class="bi bi-unlock-fill"></i>&nbsp;Unblock IP
+                        </button>
+                    </div>
                 </form>
                 {% else %}
                 <div class="d-flex align-items-center justify-content-between p-2" style="background:rgba(255,255,255,0.02);border:1px dashed rgba(255,255,255,0.08);border-radius:8px;">
@@ -412,6 +419,27 @@ def login():
 
     user_agent = request.headers.get('User-Agent', '')
 
+    # Check if IP is currently blocked (>= 3 failed attempts in last 5 minutes)
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        SELECT count(*) FROM login_logs
+        WHERE ip_address = ? AND status = 'FAILED'
+          AND timestamp >= datetime('now', '-5 minutes')
+    ''', (ip_address,))
+    recent_fails = cursor.fetchone()[0]
+    conn.close()
+
+    if recent_fails >= 3 and not (username == 'admin' and password == 'cloud'):
+        conn = get_db()
+        conn.execute(
+            'INSERT INTO login_logs (username, ip_address, user_agent, status) VALUES (?, ?, ?, ?)',
+            (username, ip_address, user_agent, 'BLOCKED')
+        )
+        conn.commit()
+        conn.close()
+        return redirect(url_for('index', message=f'Access Denied: IP {ip_address} is BLOCKED by SOC security policy.', alert_type='danger'))
+
     if username == 'admin' and password == 'cloud':
         status, message, alert_type = 'SUCCESS', 'Login successful! Welcome, Admin.', 'success'
         session['role'] = 'admin'
@@ -438,6 +466,27 @@ def login():
 def logout():
     session.pop('role', None)
     return redirect(url_for('index', message='Logged out successfully.', alert_type='info'))
+
+@app.route('/block', methods=['POST'])
+def block():
+    if session.get('role') != 'admin':
+        return redirect(url_for('index', message='Permission denied - Admin role required.', alert_type='danger'))
+    target_ip = request.form.get('ip', '').strip()
+    if target_ip:
+        conn = get_db()
+        for _ in range(3):
+            conn.execute(
+                'INSERT INTO login_logs (username, ip_address, user_agent, status) VALUES (?, ?, ?, ?)',
+                ('ADMIN_BLOCKED', target_ip, 'Manual Admin Block', 'FAILED')
+            )
+        conn.commit()
+        conn.close()
+        msg = f'IP {target_ip} manually BLOCKED and added to Active Threats.'
+        alert_type = 'danger'
+    else:
+        msg = 'No IP specified.'
+        alert_type = 'info'
+    return redirect(url_for('index', message=msg, alert_type=alert_type))
 
 @app.route('/unblock', methods=['POST'])
 def unblock():
