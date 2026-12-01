@@ -7,10 +7,15 @@
 
 ---
 
-## 1. Problem Statement & Target Users
-* **Problem:** Web applications and cloud services face persistent automated credential stuffing and brute-force attacks. System administrators and Security Operations Center (SOC) teams require real-time visibility into authentication attempts to identify and mitigate hostile IP sources before security breaches occur.
-* **Target Users:** Cloud System Administrators, SOC Analysts, and DevOps/SecOps engineers seeking a lightweight, observable authentication monitoring layer.
-* **Service Goal:** Provide an observable authentication gateway that logs all login attempts, automatically detects repeated authentication failures (>= 3 failures within a 5-minute sliding window), and provides administrative controls (unblock/clear logs) alongside actionable metrics.
+## 1. Introduction & Project Scope
+* **Introduction:** In modern cloud environments, authentication endpoints are primary targets for automated brute-force and credential-stuffing attacks. This project implements a lightweight, observable Security Operations Center (SOC) authentication gateway (**Login Monitor & Brute-Force Detection Service**) deployed across four progressive cloud paradigms: Virtual Machine, Docker Containers, Kubernetes, and Hybrid Cloud.
+* **Problem:** Without real-time visibility and automated detection, repeated unauthorized access attempts go unnoticed until accounts are compromised.
+* **Target Users:** Cloud System Administrators, SOC Analysts, and DevOps/SecOps engineers seeking an observable, zero-trust authentication monitoring layer.
+* **Main Objectives & Planned Functionalities:**
+  * Log every authentication attempt `(username, ip_address, user_agent, status, timestamp)` in SQLite.
+  * Automatically flag IPs with **>= 3 failures within a 5-minute sliding window** as Active Threats and block further attempts.
+  * Enforce **Role-Based Access Control (RBAC)** (`admin` full control with Block/Unblock/Clear vs. `analyst` read-only) and a **Zero-Trust UI** (metrics and audit logs hidden until login).
+  * Expose cloud-native `/healthz` and authenticated `/api/logs` endpoints while guaranteeing data persistence across container restarts and pod deletions.
 
 ---
 
