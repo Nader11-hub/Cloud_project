@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: login-monitor
+  labels:
+    app: login-monitor
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: login-monitor
+  template:
+    metadata:
+      labels:
+        app: login-monitor
+    spec:
+      containers:
+        - name: login-monitor
+          image: login-monitor:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 5000
+          env:
+            - name: DATA_DIR
+              value: "/app/data"
+            - name: PORT
+              value: "5000"
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 5000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 5000
+            initialDelaySeconds: 10
+            periodSeconds: 15

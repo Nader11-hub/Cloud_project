@@ -53,11 +53,12 @@ This project, **"One Service, Four Ways: Login Monitor & Brute-Force Detection S
 - `PROJECT_PROPOSAL.md` & `PROJECT_PROPOSAL.pdf` — Week 9 Deliverable (D1).
 - `STAGE1_GUIDE.md` — Stage 1 (VM) setup and verification guide.
 - `STAGE2_GUIDE.md` — Stage 2 (Docker & Containers) setup and verification guide.
+- `k8s/` (`deployment.yaml`, `service.yaml`) & `STAGE3_GUIDE.md` — Stage 3 (Kubernetes / Minikube) manifests and guide.
 
 ---
 
 ## 4. Deployment Stages
 - ✅ **Stage 1: Virtual Machine** — See [STAGE1_GUIDE.md](STAGE1_GUIDE.md)
 - ✅ **Stage 2: Containers (Docker)** — See [STAGE2_GUIDE.md](STAGE2_GUIDE.md)
-- ⏳ **Stage 3: Kubernetes (Minikube)** — Upcoming (Week 11)
+- ✅ **Stage 3: Kubernetes (Minikube)** — See [STAGE3_GUIDE.md](STAGE3_GUIDE.md)
 - ⏳ **Stage 4: Hybrid Cloud** — Upcoming (Week 12)
