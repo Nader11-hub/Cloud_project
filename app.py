@@ -175,6 +175,7 @@ HTML_TEMPLATE = """
     <div class="row g-4">
         <div class="col-md-4 d-flex flex-column gap-4">
 
+            {% if not logged_in %}
             <!-- Authentication Terminal -->
             <div class="glass-card p-4">
                 <div class="section-title"><i class="bi bi-terminal"></i>&nbsp;Authentication Terminal</div>
@@ -193,6 +194,11 @@ HTML_TEMPLATE = """
                     <button type="submit" class="btn-signin w-100"><i class="bi bi-shield-lock"></i>&nbsp;Authenticate</button>
                 </form>
             </div>
+            {% else %}
+            {% if message %}
+            <div class="action-alert {{ alert_type }}" data-auto-dismiss><i class="bi bi-info-circle"></i>&nbsp;{{ message }}</div>
+            {% endif %}
+            {% endif %}
 
             {% if logged_in %}
             <!-- Standalone IP Mitigation Card (Block & Unblock) -->
