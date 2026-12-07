@@ -1,29 +1,98 @@
 import os
+import time
 import sqlite3
 from flask import Flask, request, jsonify, render_template_string, redirect, url_for, session
 
+try:
+    import psycopg2
+except ImportError:
+    psycopg2 = None
+
 app = Flask(__name__)
-app.secret_key = os.environ.get('SECRET_KEY', 'cloud-security-soc-secret-key-2026')
+app.secret_key = os.environ.get('SECRET_KEY', 'dev-local-secret-change-in-prod')
+
+ADMIN_USER = os.environ.get('ADMIN_USER', 'admin')
+ADMIN_PASS = os.environ.get('ADMIN_PASS', 'cloud')
+ANALYST_USER = os.environ.get('ANALYST_USER', 'analyst')
+ANALYST_PASS = os.environ.get('ANALYST_PASS', 'view123')
+TRUST_PROXY = os.environ.get('TRUST_PROXY', 'false').lower() == 'true'
+
+DATABASE_URL = os.environ.get('DATABASE_URL', '').strip()
+USE_POSTGRES = DATABASE_URL.startswith('postgres')
 
 DATA_DIR = os.environ.get('DATA_DIR', '/app/data' if os.path.exists('/app') else os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data'))
-os.makedirs(DATA_DIR, exist_ok=True)
+if not USE_POSTGRES:
+    os.makedirs(DATA_DIR, exist_ok=True)
 DB_PATH = os.path.join(DATA_DIR, 'logins.db')
 
+PH = '%s' if USE_POSTGRES else '?'
+WINDOW_EXPR = "NOW() - INTERVAL '5 minutes'" if USE_POSTGRES else "datetime('now', '-5 minutes')"
+
+
+def get_db():
+    if USE_POSTGRES:
+        if psycopg2 is None:
+            raise RuntimeError("psycopg2 is required when DATABASE_URL is PostgreSQL")
+        return psycopg2.connect(DATABASE_URL)
+    return sqlite3.connect(DB_PATH)
+
+
 def init_db():
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute('''
-        CREATE TABLE IF NOT EXISTS login_logs (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT NOT NULL,
-            ip_address TEXT NOT NULL,
-            user_agent TEXT,
-            status TEXT NOT NULL,
-            timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
-        )
-    ''')
-    conn.commit()
-    conn.close()
+    last_err = None
+    for _ in range(10):
+        try:
+            conn = get_db()
+            cursor = conn.cursor()
+            if USE_POSTGRES:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS login_logs (
+                        id SERIAL PRIMARY KEY,
+                        username TEXT NOT NULL,
+                        ip_address TEXT NOT NULL,
+                        user_agent TEXT,
+                        status TEXT NOT NULL,
+                        cleared INTEGER DEFAULT 0,
+                        timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    )
+                ''')
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS blocked_ips (
+                        ip_address TEXT PRIMARY KEY,
+                        reason TEXT,
+                        blocked_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    )
+                ''')
+            else:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS login_logs (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        username TEXT NOT NULL,
+                        ip_address TEXT NOT NULL,
+                        user_agent TEXT,
+                        status TEXT NOT NULL,
+                        cleared INTEGER DEFAULT 0,
+                        timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+                    )
+                ''')
+                cursor.execute("PRAGMA table_info(login_logs)")
+                cols = [row[1] for row in cursor.fetchall()]
+                if 'cleared' not in cols:
+                    cursor.execute('ALTER TABLE login_logs ADD COLUMN cleared INTEGER DEFAULT 0')
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS blocked_ips (
+                        ip_address TEXT PRIMARY KEY,
+                        reason TEXT,
+                        blocked_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                    )
+                ''')
+            conn.commit()
+            conn.close()
+            return
+        except Exception as exc:
+            last_err = exc
+            time.sleep(2)
+    raise last_err
+
 
 init_db()
 
@@ -237,9 +306,9 @@ HTML_TEMPLATE = """
                     <i class="bi bi-exclamation-triangle-fill"></i>&nbsp;<strong>{{ flagged_ips|length }}</strong> suspicious source(s) detected
                 </div>
                 <div class="d-flex flex-column gap-2 mb-3">
-                {% for ip, count in flagged_ips %}
+                {% for ip, reason in flagged_ips %}
                     <div class="threat-active d-flex justify-content-between align-items-center">
-                        <div><div class="threat-ip">{{ ip }}</div><div class="threat-count">{{ count }} failed attempts</div></div>
+                        <div><div class="threat-ip">{{ ip }}</div><div class="threat-count">{{ reason }}</div></div>
                         {% if is_admin %}
                         <form action="/unblock" method="POST">
                             <input type="hidden" name="ip" value="{{ ip }}">
@@ -349,8 +418,54 @@ function filterLogs(status) {
 </html>
 """
 
-def get_db():
-    return sqlite3.connect(DB_PATH)
+def get_client_ip():
+    """Extract client IP; only trust proxy headers when TRUST_PROXY=true."""
+    if TRUST_PROXY:
+        cf_ip = request.headers.get('CF-Connecting-IP')
+        if cf_ip:
+            return cf_ip.strip()
+        x_real = request.headers.get('X-Real-IP')
+        if x_real:
+            return x_real.strip()
+        xf_ip = request.headers.get('X-Forwarded-For')
+        if xf_ip:
+            return xf_ip.split(',')[0].strip()
+    return request.remote_addr or '0.0.0.0'
+
+
+def get_flagged_ips(cursor):
+    """Return list of (ip_address, label) for active brute-force and manually blocked IPs."""
+    cursor.execute(f'''
+        SELECT ip_address, count(*)
+        FROM login_logs
+        WHERE status = 'FAILED'
+          AND cleared = 0
+          AND timestamp >= {WINDOW_EXPR}
+        GROUP BY ip_address
+        HAVING count(*) >= 3
+    ''')
+    auto_flagged = {row[0]: f"{row[1]} failed attempts" for row in cursor.fetchall()}
+
+    cursor.execute('SELECT ip_address, reason FROM blocked_ips')
+    for ip, reason in cursor.fetchall():
+        auto_flagged[ip] = reason or "Manually blocked by Admin"
+
+    return sorted(auto_flagged.items(), key=lambda item: item[0])
+
+
+def is_ip_blocked(cursor, ip_address):
+    """Return True if IP is manually blocked or has >= 3 active failures in the 5-min window."""
+    cursor.execute(f'SELECT 1 FROM blocked_ips WHERE ip_address = {PH}', (ip_address,))
+    if cursor.fetchone():
+        return True
+    cursor.execute(f'''
+        SELECT count(*) FROM login_logs
+        WHERE ip_address = {PH} AND status = 'FAILED'
+          AND cleared = 0
+          AND timestamp >= {WINDOW_EXPR}
+    ''', (ip_address,))
+    return cursor.fetchone()[0] >= 3
+
 
 @app.route('/')
 def index():
@@ -358,22 +473,15 @@ def index():
     hostname = socket.gethostname()
     message = request.args.get('message')
     alert_type = request.args.get('alert_type', 'info')
-    
-    is_external = bool(request.headers.get('CF-Connecting-IP') or 'trycloudflare.com' in request.host)
-    is_local = not is_external
 
     role = session.get('role')
-    is_admin = (role == 'admin') or (request.args.get('is_admin', 'false') == 'true')
-    logged_in = (role in ['admin', 'analyst']) or (request.args.get('logged_in', 'false') == 'true')
-    if is_admin:
-        session['role'] = 'admin'
-    elif logged_in and not role:
-        session['role'] = 'analyst'
+    is_admin = (role == 'admin')
+    logged_in = (role in ('admin', 'analyst'))
 
     conn = get_db()
     cursor = conn.cursor()
 
-    cursor.execute('SELECT * FROM login_logs ORDER BY id DESC LIMIT 50')
+    cursor.execute('SELECT id, username, ip_address, user_agent, status, timestamp FROM login_logs ORDER BY id DESC LIMIT 50')
     logs = cursor.fetchall()
 
     cursor.execute('SELECT COUNT(*) FROM login_logs')
@@ -383,15 +491,7 @@ def index():
     cursor.execute("SELECT COUNT(*) FROM login_logs WHERE status='SUCCESS'")
     success = cursor.fetchone()[0]
 
-    cursor.execute('''
-        SELECT ip_address, count(*)
-        FROM login_logs
-        WHERE status = 'FAILED'
-          AND timestamp >= datetime('now', '-5 minutes')
-        GROUP BY ip_address
-        HAVING count(*) >= 3
-    ''')
-    flagged_ips = cursor.fetchall()
+    flagged_ips = get_flagged_ips(cursor)
     conn.close()
 
     stats = {'total': total, 'failed': failed, 'success': success}
@@ -405,62 +505,41 @@ def index():
         alert_type=alert_type,
         stats=stats,
         is_admin=is_admin,
-        logged_in=logged_in,
-        is_local=is_local
+        logged_in=logged_in
     )
+
 
 @app.route('/login', methods=['POST'])
 def login():
     username = request.form.get('username', '').strip()
     password = request.form.get('password', '').strip()
-    
-    cf_ip = request.headers.get('CF-Connecting-IP')
-    xf_ip = request.headers.get('X-Forwarded-For')
-    if cf_ip:
-        ip_address = cf_ip.strip()
-    elif xf_ip:
-        ip_address = xf_ip.split(',')[0].strip()
-    else:
-        ip_address = request.remote_addr
-
+    ip_address = get_client_ip()
     user_agent = request.headers.get('User-Agent', '')
 
-    # Check if IP is currently blocked (>= 3 failed attempts in last 5 minutes)
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('''
-        SELECT count(*) FROM login_logs
-        WHERE ip_address = ? AND status = 'FAILED'
-          AND timestamp >= datetime('now', '-5 minutes')
-    ''', (ip_address,))
-    recent_fails = cursor.fetchone()[0]
-    conn.close()
+    blocked = is_ip_blocked(cursor, ip_address)
 
-    if recent_fails >= 3 and not (username == 'admin' and password == 'cloud'):
-        conn = get_db()
-        conn.execute(
-            'INSERT INTO login_logs (username, ip_address, user_agent, status) VALUES (?, ?, ?, ?)',
+    if blocked:
+        cursor.execute(
+            f'INSERT INTO login_logs (username, ip_address, user_agent, status) VALUES ({PH}, {PH}, {PH}, {PH})',
             (username, ip_address, user_agent, 'BLOCKED')
         )
         conn.commit()
         conn.close()
         return redirect(url_for('index', message=f'Access Denied: IP {ip_address} is BLOCKED by SOC security policy.', alert_type='danger'))
 
-    if username == 'admin' and password == 'cloud':
+    if username == ADMIN_USER and password == ADMIN_PASS:
         status, message, alert_type = 'SUCCESS', 'Login successful! Welcome, Admin.', 'success'
         session['role'] = 'admin'
-        is_admin, logged_in = True, True
-    elif username == 'analyst' and password == 'view123':
+    elif username == ANALYST_USER and password == ANALYST_PASS:
         status, message, alert_type = 'SUCCESS', 'Logged in as SOC Analyst (Read-Only access).', 'success'
         session['role'] = 'analyst'
-        is_admin, logged_in = False, True
     else:
         status, message, alert_type = 'FAILED', 'Invalid credentials. Attempt flagged.', 'danger'
-        is_admin, logged_in = False, False
 
-    conn = get_db()
-    conn.execute(
-        'INSERT INTO login_logs (username, ip_address, user_agent, status) VALUES (?, ?, ?, ?)',
+    cursor.execute(
+        f'INSERT INTO login_logs (username, ip_address, user_agent, status) VALUES ({PH}, {PH}, {PH}, {PH})',
         (username, ip_address, user_agent, status)
     )
     conn.commit()
@@ -468,10 +547,12 @@ def login():
 
     return redirect(url_for('index', message=message, alert_type=alert_type))
 
+
 @app.route('/logout')
 def logout():
     session.pop('role', None)
     return redirect(url_for('index', message='Logged out successfully.', alert_type='info'))
+
 
 @app.route('/block', methods=['POST'])
 def block():
@@ -480,10 +561,16 @@ def block():
     target_ip = request.form.get('ip', '').strip()
     if target_ip:
         conn = get_db()
-        for _ in range(3):
-            conn.execute(
-                'INSERT INTO login_logs (username, ip_address, user_agent, status) VALUES (?, ?, ?, ?)',
-                ('ADMIN_BLOCKED', target_ip, 'Manual Admin Block', 'FAILED')
+        cursor = conn.cursor()
+        if USE_POSTGRES:
+            cursor.execute(
+                'INSERT INTO blocked_ips (ip_address, reason) VALUES (%s, %s) ON CONFLICT (ip_address) DO NOTHING',
+                (target_ip, 'Manually blocked by Admin')
+            )
+        else:
+            cursor.execute(
+                'INSERT OR IGNORE INTO blocked_ips (ip_address, reason) VALUES (?, ?)',
+                (target_ip, 'Manually blocked by Admin')
             )
         conn.commit()
         conn.close()
@@ -494,6 +581,7 @@ def block():
         alert_type = 'info'
     return redirect(url_for('index', message=msg, alert_type=alert_type))
 
+
 @app.route('/unblock', methods=['POST'])
 def unblock():
     if session.get('role') != 'admin':
@@ -501,28 +589,33 @@ def unblock():
     target_ip = request.form.get('ip', '').strip()
     if target_ip:
         conn = get_db()
-        conn.execute("DELETE FROM login_logs WHERE ip_address = ? AND status = 'FAILED'", (target_ip,))
+        cursor = conn.cursor()
+        cursor.execute(f'DELETE FROM blocked_ips WHERE ip_address = {PH}', (target_ip,))
+        cursor.execute(f"UPDATE login_logs SET cleared = 1 WHERE ip_address = {PH} AND status = 'FAILED'", (target_ip,))
         conn.commit()
         conn.close()
-        msg = f'IP {target_ip} unblocked and cleared.'
+        msg = f'IP {target_ip} unblocked (audit trail preserved).'
     else:
         msg = 'No IP specified.'
     return redirect(url_for('index', message=msg, alert_type='info'))
+
 
 @app.route('/clear-logs', methods=['POST'])
 def clear_logs():
     if session.get('role') != 'admin':
         return redirect(url_for('index', message='Permission denied - Admin role required.', alert_type='danger'))
     conn = get_db()
-    conn.execute('DELETE FROM login_logs')
+    cursor = conn.cursor()
+    cursor.execute('DELETE FROM login_logs')
     conn.commit()
     conn.close()
     return redirect(url_for('index', message='All audit logs cleared.', alert_type='info'))
 
+
 @app.route('/api/logs')
 def api_logs():
     role = session.get('role')
-    if role not in ['admin', 'analyst']:
+    if role not in ('admin', 'analyst'):
         return jsonify({'error': 'Unauthorized - login required'}), 401
     conn = get_db()
     cursor = conn.cursor()
@@ -530,13 +623,22 @@ def api_logs():
     rows = cursor.fetchall()
     conn.close()
     return jsonify([
-        {'id': r[0], 'username': r[1], 'ip_address': r[2], 'status': r[3], 'timestamp': r[4]}
+        {'id': r[0], 'username': r[1], 'ip_address': r[2], 'status': r[3], 'timestamp': str(r[4])}
         for r in rows
     ])
 
+
 @app.route('/healthz')
 def healthz():
-    return jsonify({'status': 'healthy', 'service': 'login-monitor'}), 200
+    try:
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute('SELECT 1')
+        cursor.fetchone()
+        conn.close()
+        return jsonify({'status': 'healthy', 'service': 'login-monitor', 'db': 'postgres' if USE_POSTGRES else 'sqlite'}), 200
+    except Exception as exc:
+        return jsonify({'status': 'unhealthy', 'error': str(exc)}), 500
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))

@@ -21,10 +21,11 @@ spec:
           ports:
             - containerPort: 5000
           env:
-            - name: DATA_DIR
-              value: "/app/data"
             - name: PORT
               value: "5000"
+          envFrom:
+            - secretRef:
+                name: login-monitor-secret
           readinessProbe:
             httpGet:
               path: /healthz

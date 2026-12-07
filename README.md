@@ -48,7 +48,7 @@ This project, **"One Service, Four Ways: Login Monitor & Brute-Force Detection S
 - `requirements.txt` — Python dependencies (`Flask`, `Werkzeug`, `gunicorn`).
 - `deploy_vm.sh` — Automated Stage 1 deployment script for Ubuntu Server + Nginx + Gunicorn + Systemd.
 - `Dockerfile` & `.dockerignore` — Container image build specification with `/healthz` healthcheck.
-- `docker-compose.yml` — Stage 2 container orchestration with persistent named volume (`cloud_project_db_volume`).
+- `docker-compose.yml` — Stage 2 container orchestration with persistent named volume (`cloud_project_pg_volume`).
 - `render.yaml` — Cloud Blueprint configuration.
 - `PROJECT_PROPOSAL.md` & `PROJECT_PROPOSAL.pdf` — Week 9 Deliverable (D1).
 - `STAGE1_GUIDE.md` — Stage 1 (VM) setup and verification guide.

@@ -6,7 +6,8 @@ ENV PYTHONUNBUFFERED=1
 ENV DATA_DIR=/app/data
 ENV PORT=5000
 
-# Set working directory
+# Create non-root user and working directory
+RUN useradd --create-home --shell /bin/bash appuser
 WORKDIR /app
 
 # Install system dependencies
@@ -17,13 +18,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Install python dependencies
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --default-timeout=120 --retries 5 -r requirements.txt
 
-# Copy application code
+# Copy application code and set ownership
 COPY app.py .
+RUN mkdir -p /app/data && chown -R appuser:appuser /app
 
-# Create volume mount point for persistent database
-RUN mkdir -p /app/data
+USER appuser
 
 # Expose internal port
 EXPOSE 5000

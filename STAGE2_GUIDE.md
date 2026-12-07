@@ -4,60 +4,63 @@ This guide documents the execution, verification, and persistence testing for **
 
 ---
 
-## 1. Components in Stage 2
-* **Container Engine:** Docker Engine (v26+).
-* **Base Image:** `python:3.12-slim` (minimal security attack surface).
-* **Production Server:** Gunicorn WSGI with 2 worker processes.
-* **Volume:** `cloud_project_db_volume` mounted at `/app/data` to ensure the SQLite database survives container crashes or restarts.
-* **Network:** `cloud_project_network` (isolated bridge driver).
+## 1. Two-Container Architecture in Stage 2
+* **Container 1 (`login-monitor-app`):** `python:3.12-slim` running as non-root `appuser` with Gunicorn WSGI (2 workers) on port `5000` (mapped to host `5050`).
+* **Container 2 (`login-monitor-db`):** `postgres:16-alpine` database listening on port `5432` inside `cloud_project_network`.
+* **Communication:** `login-monitor-app` connects to `login-monitor-db` via Docker DNS (`postgresql://loginmon:cloudsec@db:5432/loginmon`).
+* **Volume:** `cloud_project_pg_volume` mounted at `/var/lib/postgresql/data` so audit logs survive container crashes or restarts.
 
 ---
 
 ## 2. Execution Commands
 
-### Step 1: Build the Docker Image
+### Step 1: Build & Start Both Containers
 ```bash
-docker-compose build
-# Or via raw docker CLI:
-docker build -t login-monitor:latest .
+docker compose up -d --build
 ```
-
-### Step 2: Start the Container Stack
+Check both containers are running and healthy:
 ```bash
-docker-compose up -d
+docker compose ps
 ```
 The application will be live at:
 👉 `http://localhost:5050`
-
-*(Note: Port 5050 is intentionally used for Docker so that Stage 1 VM at port 8080 remains completely untouched and runnable concurrently!)*
 
 ---
 
 ## 3. Demonstration & TA Verification Steps (Checkpoint 1)
 
-### Checkpoint Requirement 1: Service Opens in Host Browser
-* Open `http://localhost:5050` in Firefox/Chrome.
-* The SOC Dashboard is displayed with `Node Host` showing the container ID (e.g. `c5b7217d2fc3`).
+### Checkpoint Requirement 1: Two Containers Run & Communicate
+* Verify `/healthz` confirms live PostgreSQL connectivity:
+  ```bash
+  curl -s http://localhost:5050/healthz
+  # {"db":"postgres","service":"login-monitor","status":"healthy"}
+  ```
+* Open `http://localhost:5050` in Firefox/Chrome and sign in with `admin` / `cloud`.
 
 ### Checkpoint Requirement 2: Data Survives Restart (Persistence Test)
-1. **Insert test logs into the running container:**
+1. **Insert a test login into the running stack:**
    ```bash
-   curl -X POST -d "username=attacker&password=wrong" http://localhost:5050/login
+   curl -s -X POST -d "username=attacker&password=wrong" http://localhost:5050/login > /dev/null
    ```
-2. **Restart the container:**
+2. **Restart both containers (or tear down and bring back up):**
    ```bash
-   docker restart login-monitor-app
+   docker compose restart
    ```
-3. **Verify data is still present:**
+3. **Authenticate first, then query `/api/logs` (or inspect Postgres directly):**
    ```bash
-   curl -s http://localhost:5050/api/logs
+   curl -s -c /tmp/cookies.txt -X POST -d "username=admin&password=cloud" http://localhost:5050/login > /dev/null
+   curl -s -b /tmp/cookies.txt http://localhost:5050/api/logs
    ```
-   *Expected outcome:* The logs inserted prior to the restart are immediately returned. Data is intact because it resides in the named Docker volume `cloud_project_db_volume`.
+   Or query PostgreSQL directly inside the DB container:
+   ```bash
+   docker exec login-monitor-db psql -U loginmon -d loginmon -c "SELECT id, username, ip_address, status FROM login_logs ORDER BY id DESC LIMIT 5;"
+   ```
+   *Expected outcome:* The logs inserted prior to the restart are immediately returned from `cloud_project_pg_volume`.
 
 ---
 
-## 4. Stopping the Container
+## 4. Stopping the Stack
 ```bash
-docker-compose down
+docker compose down
 ```
-*(Data will still persist in the volume even after `docker-compose down` unless the `-v` flag is explicitly provided).*
+*(Data persists in `cloud_project_pg_volume` unless `-v` is explicitly passed).*
