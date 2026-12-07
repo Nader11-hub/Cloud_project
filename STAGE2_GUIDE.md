@@ -14,7 +14,13 @@ This guide documents the execution, verification, and persistence testing for **
 
 ## 2. Execution Commands
 
-### Step 1: Build & Start Both Containers
+### Step 1: Create Local `.env` from Template
+```bash
+cp .env.example .env
+# Edit .env with your desired SECRET_KEY, ADMIN_PASS, ANALYST_PASS, and POSTGRES_PASSWORD
+```
+
+### Step 2: Build & Start Both Containers
 ```bash
 docker compose up -d --build
 ```
@@ -30,32 +36,30 @@ The application will be live at:
 ## 3. Demonstration & TA Verification Steps (Checkpoint 1)
 
 ### Checkpoint Requirement 1: Two Containers Run & Communicate
-* Verify `/healthz` confirms live PostgreSQL connectivity:
+* Verify `/readyz` confirms live PostgreSQL connectivity:
   ```bash
-  curl -s http://localhost:5050/healthz
-  # {"db":"postgres","service":"login-monitor","status":"healthy"}
+  curl -s http://localhost:5050/readyz
+  # {"db":"postgres","service":"login-monitor","status":"ready"}
   ```
-* Open `http://localhost:5050` in Firefox/Chrome and sign in with `admin` / `cloud`.
+* Open `http://localhost:5050` in Firefox/Chrome and sign in with `admin`.
 
 ### Checkpoint Requirement 2: Data Survives Restart (Persistence Test)
 1. **Insert a test login into the running stack:**
-   ```bash
-   curl -s -X POST -d "username=attacker&password=wrong" http://localhost:5050/login > /dev/null
-   ```
+   *(Use `-c` and `-b` cookies so the CSRF token is validated, or test via browser.)*
 2. **Restart both containers (or tear down and bring back up):**
    ```bash
    docker compose restart
    ```
-3. **Authenticate first, then query `/api/logs` (or inspect Postgres directly):**
-   ```bash
-   curl -s -c /tmp/cookies.txt -X POST -d "username=admin&password=cloud" http://localhost:5050/login > /dev/null
-   curl -s -b /tmp/cookies.txt http://localhost:5050/api/logs
-   ```
-   Or query PostgreSQL directly inside the DB container:
+3. **Query PostgreSQL directly inside the DB container (or sign in and call `/api/logs`):**
    ```bash
    docker exec login-monitor-db psql -U loginmon -d loginmon -c "SELECT id, username, ip_address, status FROM login_logs ORDER BY id DESC LIMIT 5;"
    ```
    *Expected outcome:* The logs inserted prior to the restart are immediately returned from `cloud_project_pg_volume`.
+
+### Recovery Command (If You Block Your Own IP During Demo)
+```bash
+docker exec login-monitor-db psql -U loginmon -d loginmon -c "DELETE FROM blocked_ips; UPDATE login_logs SET cleared=1 WHERE status='FAILED';"
+```
 
 ---
 

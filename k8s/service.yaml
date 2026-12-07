@@ -6,7 +6,6 @@ metadata:
     app: login-monitor
 spec:
   type: NodePort
-  externalTrafficPolicy: Local
   selector:
     app: login-monitor
   ports:

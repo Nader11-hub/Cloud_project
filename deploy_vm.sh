@@ -3,11 +3,12 @@ set -e
 
 APP_USER="${SUDO_USER:-$USER}"
 APP_DIR="/var/www/login-monitor"
+ENV_FILE="/etc/login-monitor.env"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 echo "=== [1/6] Updating packages and installing Nginx, Python3, Git, UFW ==="
 sudo apt-get update -y
-sudo apt-get install -y nginx python3 python3-pip python3-venv sqlite3 curl git ufw libpq-dev
+sudo apt-get install -y nginx python3 python3-pip python3-venv sqlite3 curl git ufw libpq-dev openssl
 
 echo "=== [2/6] Creating application directory and copying source files ==="
 sudo mkdir -p "$APP_DIR"
@@ -30,7 +31,22 @@ python3 -m venv venv
 ./venv/bin/pip install --upgrade pip
 ./venv/bin/pip install -r "$APP_DIR/requirements.txt"
 
-echo "=== [4/6] Creating Systemd Service for Login Monitor ==="
+echo "=== [4/6] Creating Environment File & Systemd Service ==="
+if [ ! -f "$ENV_FILE" ]; then
+    GENERATED_KEY="$(openssl rand -hex 32)"
+    sudo tee "$ENV_FILE" > /dev/null << EOF
+SECRET_KEY=$GENERATED_KEY
+ADMIN_USER=${ADMIN_USER:-admin}
+ADMIN_PASS=${ADMIN_PASS:-cloud}
+ANALYST_USER=${ANALYST_USER:-analyst}
+ANALYST_PASS=${ANALYST_PASS:-view123}
+TRUST_PROXY=true
+DATA_DIR=$APP_DIR/data
+EOF
+    sudo chown "$APP_USER":www-data "$ENV_FILE"
+    sudo chmod 640 "$ENV_FILE"
+fi
+
 sudo tee /etc/systemd/system/login-monitor.service > /dev/null << EOF
 [Unit]
 Description=Login Monitor Gunicorn Service
@@ -41,8 +57,7 @@ User=$APP_USER
 Group=www-data
 WorkingDirectory=$APP_DIR
 Environment="PATH=$APP_DIR/venv/bin"
-Environment="DATA_DIR=$APP_DIR/data"
-Environment="TRUST_PROXY=true"
+EnvironmentFile=$ENV_FILE
 ExecStart=$APP_DIR/venv/bin/gunicorn --workers 2 --bind 127.0.0.1:5000 app:app
 Restart=always
 

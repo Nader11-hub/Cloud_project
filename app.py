@@ -1,7 +1,8 @@
 import os
 import time
+import secrets
 import sqlite3
-from flask import Flask, request, jsonify, render_template_string, redirect, url_for, session
+from flask import Flask, request, jsonify, render_template_string, redirect, url_for, session, flash, get_flashed_messages
 
 try:
     import psycopg2
@@ -9,12 +10,21 @@ except ImportError:
     psycopg2 = None
 
 app = Flask(__name__)
-app.secret_key = os.environ.get('SECRET_KEY', 'dev-local-secret-change-in-prod')
+
+SECRET_KEY = os.environ.get('SECRET_KEY', '').strip()
+if not SECRET_KEY:
+    raise RuntimeError("SECRET_KEY environment variable is required")
+app.secret_key = SECRET_KEY
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 
 ADMIN_USER = os.environ.get('ADMIN_USER', 'admin')
-ADMIN_PASS = os.environ.get('ADMIN_PASS', 'cloud')
+ADMIN_PASS = os.environ.get('ADMIN_PASS', '').strip()
 ANALYST_USER = os.environ.get('ANALYST_USER', 'analyst')
-ANALYST_PASS = os.environ.get('ANALYST_PASS', 'view123')
+ANALYST_PASS = os.environ.get('ANALYST_PASS', '').strip()
+if not ADMIN_PASS or not ANALYST_PASS:
+    raise RuntimeError("ADMIN_PASS and ANALYST_PASS environment variables are required")
+
 TRUST_PROXY = os.environ.get('TRUST_PROXY', 'false').lower() == 'true'
 
 DATABASE_URL = os.environ.get('DATABASE_URL', '').strip()
@@ -102,7 +112,7 @@ HTML_TEMPLATE = """
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="refresh" content="30">
+    {% if logged_in %}<meta http-equiv="refresh" content="30">{% endif %}
     <title>Login Monitor | SOC Dashboard</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
@@ -252,6 +262,7 @@ HTML_TEMPLATE = """
                 <div class="action-alert {{ alert_type }} mb-3" data-auto-dismiss><i class="bi bi-info-circle"></i>&nbsp;{{ message }}</div>
                 {% endif %}
                 <form action="/login" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                     <div class="mb-3">
                         <label class="form-label-dark">Username</label>
                         <input type="text" name="username" class="form-control form-control-dark" placeholder="enter username" required>
@@ -275,6 +286,7 @@ HTML_TEMPLATE = """
                 <div class="section-title"><i class="bi bi-shield-shaded" style="color:var(--accent-cyan)"></i>&nbsp;IP Access Mitigation</div>
                 {% if is_admin %}
                 <form method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                     <div class="mb-2">
                         <input type="text" name="ip" class="form-control form-control-dark" placeholder="Enter IP (e.g. 192.168.1.10)" required>
                     </div>
@@ -311,6 +323,7 @@ HTML_TEMPLATE = """
                         <div><div class="threat-ip">{{ ip }}</div><div class="threat-count">{{ reason }}</div></div>
                         {% if is_admin %}
                         <form action="/unblock" method="POST">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                             <input type="hidden" name="ip" value="{{ ip }}">
                             <button type="submit" class="btn-unblock"><i class="bi bi-shield-slash"></i>&nbsp;Unblock</button>
                         </form>
@@ -328,6 +341,7 @@ HTML_TEMPLATE = """
                 {% endif %}
                 {% if is_admin %}
                 <form action="/clear-logs" method="POST" onsubmit="return confirm('Clear ALL audit logs?');" class="mt-2">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                     <button type="submit" class="btn-clear"><i class="bi bi-trash3"></i>&nbsp;Clear All Logs</button>
                 </form>
                 {% else %}
@@ -418,33 +432,43 @@ function filterLogs(status) {
 </html>
 """
 
+def get_csrf_token():
+    """Return per-session CSRF token, creating one if absent."""
+    if 'csrf_token' not in session:
+        session['csrf_token'] = secrets.token_hex(16)
+    return session['csrf_token']
+
+
+def verify_csrf():
+    """Validate CSRF token submitted in POST form against session."""
+    expected = session.get('csrf_token', '')
+    provided = request.form.get('csrf_token', '')
+    return bool(expected and secrets.compare_digest(expected, provided))
+
+
 def get_client_ip():
-    """Extract client IP; only trust proxy headers when TRUST_PROXY=true."""
+    """Extract client IP; behind Nginx (TRUST_PROXY=true), trust only X-Real-IP."""
     if TRUST_PROXY:
-        cf_ip = request.headers.get('CF-Connecting-IP')
-        if cf_ip:
-            return cf_ip.strip()
         x_real = request.headers.get('X-Real-IP')
         if x_real:
             return x_real.strip()
-        xf_ip = request.headers.get('X-Forwarded-For')
-        if xf_ip:
-            return xf_ip.split(',')[0].strip()
     return request.remote_addr or '0.0.0.0'
 
 
 def get_flagged_ips(cursor):
-    """Return list of (ip_address, label) for active brute-force and manually blocked IPs."""
+    """Return list of (ip_address, label) for active brute-force (per IP+user) and manually blocked IPs."""
     cursor.execute(f'''
-        SELECT ip_address, count(*)
+        SELECT ip_address, username, count(*)
         FROM login_logs
         WHERE status = 'FAILED'
           AND cleared = 0
           AND timestamp >= {WINDOW_EXPR}
-        GROUP BY ip_address
+        GROUP BY ip_address, username
         HAVING count(*) >= 3
     ''')
-    auto_flagged = {row[0]: f"{row[1]} failed attempts" for row in cursor.fetchall()}
+    auto_flagged = {}
+    for ip, user, cnt in cursor.fetchall():
+        auto_flagged[ip] = f"{cnt} failed attempts ({user})"
 
     cursor.execute('SELECT ip_address, reason FROM blocked_ips')
     for ip, reason in cursor.fetchall():
@@ -453,17 +477,17 @@ def get_flagged_ips(cursor):
     return sorted(auto_flagged.items(), key=lambda item: item[0])
 
 
-def is_ip_blocked(cursor, ip_address):
-    """Return True if IP is manually blocked or has >= 3 active failures in the 5-min window."""
+def is_ip_or_user_blocked(cursor, ip_address, username):
+    """Return True if IP is manually blocked or (ip_address, username) has >= 3 active failures in 5 min."""
     cursor.execute(f'SELECT 1 FROM blocked_ips WHERE ip_address = {PH}', (ip_address,))
     if cursor.fetchone():
         return True
     cursor.execute(f'''
         SELECT count(*) FROM login_logs
-        WHERE ip_address = {PH} AND status = 'FAILED'
+        WHERE ip_address = {PH} AND username = {PH} AND status = 'FAILED'
           AND cleared = 0
           AND timestamp >= {WINDOW_EXPR}
-    ''', (ip_address,))
+    ''', (ip_address, username))
     return cursor.fetchone()[0] >= 3
 
 
@@ -471,12 +495,13 @@ def is_ip_blocked(cursor, ip_address):
 def index():
     import socket
     hostname = socket.gethostname()
-    message = request.args.get('message')
-    alert_type = request.args.get('alert_type', 'info')
+    flashed = get_flashed_messages(with_categories=True)
+    alert_type, message = flashed[-1] if flashed else ('info', None)
 
     role = session.get('role')
     is_admin = (role == 'admin')
     logged_in = (role in ('admin', 'analyst'))
+    csrf_token = get_csrf_token()
 
     conn = get_db()
     cursor = conn.cursor()
@@ -505,12 +530,17 @@ def index():
         alert_type=alert_type,
         stats=stats,
         is_admin=is_admin,
-        logged_in=logged_in
+        logged_in=logged_in,
+        csrf_token=csrf_token
     )
 
 
 @app.route('/login', methods=['POST'])
 def login():
+    if not verify_csrf():
+        flash('Invalid or missing CSRF token. Please refresh and try again.', 'danger')
+        return redirect(url_for('index'))
+
     username = request.form.get('username', '').strip()
     password = request.form.get('password', '').strip()
     ip_address = get_client_ip()
@@ -518,7 +548,7 @@ def login():
 
     conn = get_db()
     cursor = conn.cursor()
-    blocked = is_ip_blocked(cursor, ip_address)
+    blocked = is_ip_or_user_blocked(cursor, ip_address, username)
 
     if blocked:
         cursor.execute(
@@ -527,7 +557,8 @@ def login():
         )
         conn.commit()
         conn.close()
-        return redirect(url_for('index', message=f'Access Denied: IP {ip_address} is BLOCKED by SOC security policy.', alert_type='danger'))
+        flash(f'Access Denied: {username}@{ip_address} is BLOCKED by SOC security policy.', 'danger')
+        return redirect(url_for('index'))
 
     if username == ADMIN_USER and password == ADMIN_PASS:
         status, message, alert_type = 'SUCCESS', 'Login successful! Welcome, Admin.', 'success'
@@ -545,19 +576,22 @@ def login():
     conn.commit()
     conn.close()
 
-    return redirect(url_for('index', message=message, alert_type=alert_type))
+    flash(message, alert_type)
+    return redirect(url_for('index'))
 
 
 @app.route('/logout')
 def logout():
     session.pop('role', None)
-    return redirect(url_for('index', message='Logged out successfully.', alert_type='info'))
+    flash('Logged out successfully.', 'info')
+    return redirect(url_for('index'))
 
 
 @app.route('/block', methods=['POST'])
 def block():
-    if session.get('role') != 'admin':
-        return redirect(url_for('index', message='Permission denied - Admin role required.', alert_type='danger'))
+    if not verify_csrf() or session.get('role') != 'admin':
+        flash('Permission denied - Admin role and valid CSRF token required.', 'danger')
+        return redirect(url_for('index'))
     target_ip = request.form.get('ip', '').strip()
     if target_ip:
         conn = get_db()
@@ -574,18 +608,17 @@ def block():
             )
         conn.commit()
         conn.close()
-        msg = f'IP {target_ip} manually BLOCKED and added to Active Threats.'
-        alert_type = 'danger'
+        flash(f'IP {target_ip} manually BLOCKED and added to Active Threats.', 'danger')
     else:
-        msg = 'No IP specified.'
-        alert_type = 'info'
-    return redirect(url_for('index', message=msg, alert_type=alert_type))
+        flash('No IP specified.', 'info')
+    return redirect(url_for('index'))
 
 
 @app.route('/unblock', methods=['POST'])
 def unblock():
-    if session.get('role') != 'admin':
-        return redirect(url_for('index', message='Permission denied - Admin role required.', alert_type='danger'))
+    if not verify_csrf() or session.get('role') != 'admin':
+        flash('Permission denied - Admin role and valid CSRF token required.', 'danger')
+        return redirect(url_for('index'))
     target_ip = request.form.get('ip', '').strip()
     if target_ip:
         conn = get_db()
@@ -594,22 +627,24 @@ def unblock():
         cursor.execute(f"UPDATE login_logs SET cleared = 1 WHERE ip_address = {PH} AND status = 'FAILED'", (target_ip,))
         conn.commit()
         conn.close()
-        msg = f'IP {target_ip} unblocked (audit trail preserved).'
+        flash(f'IP {target_ip} unblocked (audit trail preserved).', 'info')
     else:
-        msg = 'No IP specified.'
-    return redirect(url_for('index', message=msg, alert_type='info'))
+        flash('No IP specified.', 'info')
+    return redirect(url_for('index'))
 
 
 @app.route('/clear-logs', methods=['POST'])
 def clear_logs():
-    if session.get('role') != 'admin':
-        return redirect(url_for('index', message='Permission denied - Admin role required.', alert_type='danger'))
+    if not verify_csrf() or session.get('role') != 'admin':
+        flash('Permission denied - Admin role and valid CSRF token required.', 'danger')
+        return redirect(url_for('index'))
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute('DELETE FROM login_logs')
     conn.commit()
     conn.close()
-    return redirect(url_for('index', message='All audit logs cleared.', alert_type='info'))
+    flash('All audit logs cleared.', 'info')
+    return redirect(url_for('index'))
 
 
 @app.route('/api/logs')
@@ -630,15 +665,22 @@ def api_logs():
 
 @app.route('/healthz')
 def healthz():
+    """Lightweight liveness probe (process health only)."""
+    return jsonify({'status': 'alive', 'service': 'login-monitor'}), 200
+
+
+@app.route('/readyz')
+def readyz():
+    """Readiness probe (verifies database connectivity)."""
     try:
         conn = get_db()
         cursor = conn.cursor()
         cursor.execute('SELECT 1')
         cursor.fetchone()
         conn.close()
-        return jsonify({'status': 'healthy', 'service': 'login-monitor', 'db': 'postgres' if USE_POSTGRES else 'sqlite'}), 200
+        return jsonify({'status': 'ready', 'service': 'login-monitor', 'db': 'postgres' if USE_POSTGRES else 'sqlite'}), 200
     except Exception as exc:
-        return jsonify({'status': 'unhealthy', 'error': str(exc)}), 500
+        return jsonify({'status': 'not_ready', 'error': str(exc)}), 503
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))

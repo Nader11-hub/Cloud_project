@@ -28,7 +28,7 @@ spec:
                 name: login-monitor-secret
           readinessProbe:
             httpGet:
-              path: /healthz
+              path: /readyz
               port: 5000
             initialDelaySeconds: 5
             periodSeconds: 10

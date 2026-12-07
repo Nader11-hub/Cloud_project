@@ -25,10 +25,10 @@ Host Browser / curl ──> Minikube NodePort (:30080)
 ---
 
 ## 2. Manifests (`k8s/`)
-- `k8s/secret.yaml` — Stores `SECRET_KEY`, `ADMIN_USER`/`ADMIN_PASS`, `ANALYST_USER`/`ANALYST_PASS`, and `DATABASE_URL` in a Kubernetes Secret.
-- `k8s/postgres.yaml` — Deploys a shared PostgreSQL 16 instance backed by `postgres-pvc` (1Gi PVC) and exposed internally via `postgres-service:5432`.
-- `k8s/deployment.yaml` — Runs `replicas: 2` of `login-monitor:latest` with `/healthz` readiness/liveness probes and `envFrom: login-monitor-secret`.
-- `k8s/service.yaml` — Exposes the app via `NodePort: 30080` (`externalTrafficPolicy: Local`).
+- `k8s/secret.yaml.example` — Template for `login-monitor-secret` (real secrets are created out-of-band via `kubectl create secret` and never committed to Git; `.example` extension prevents `kubectl apply -f k8s/` from overwriting it).
+- `k8s/postgres.yaml` — Deploys a shared PostgreSQL 16 instance (`strategy: Recreate`, `PGDATA=/var/lib/postgresql/data/pgdata`) backed by `postgres-pvc` (1Gi PVC) and exposed internally via `postgres-service:5432`.
+- `k8s/deployment.yaml` — Runs `replicas: 2` of `login-monitor:latest` with `/healthz` liveness probe (process only), `/readyz` readiness probe (DB check), and `envFrom: login-monitor-secret`.
+- `k8s/service.yaml` — Exposes the app via `NodePort: 30080`.
 
 ---
 
@@ -39,30 +39,50 @@ Host Browser / curl ──> Minikube NodePort (:30080)
    minikube start --driver=docker
    ```
 
-2. **Build and load the local Docker image into Minikube:**
+2. **Create the Kubernetes Secret (never commit real credentials):**
+   ```bash
+   kubectl create secret generic login-monitor-secret \
+     --from-literal=SECRET_KEY="$(openssl rand -hex 32)" \
+     --from-literal=ADMIN_USER=admin \
+     --from-literal=ADMIN_PASS=cloud \
+     --from-literal=ANALYST_USER=analyst \
+     --from-literal=ANALYST_PASS=view123 \
+     --from-literal=POSTGRES_USER=loginmon \
+     --from-literal=POSTGRES_PASSWORD=cloudsec \
+     --from-literal=POSTGRES_DB=loginmon \
+     --from-literal=DATABASE_URL="postgresql://loginmon:cloudsec@postgres-service:5432/loginmon"
+   ```
+
+3. **Build and load the local Docker image into Minikube:**
    *(Re-run `minikube image load` and `kubectl rollout restart` after every `Dockerfile` or `app.py` rebuild so Pods don't keep running a stale cached image.)*
    ```bash
    docker build -t login-monitor:latest .
    minikube image load login-monitor:latest
    ```
 
-3. **Apply all Kubernetes manifests:**
+4. **Apply all Kubernetes manifests:**
    ```bash
    kubectl apply -f k8s/
    ```
 
-4. **Wait for rollout and verify:**
+5. **Wait for rollout and verify:**
    ```bash
    kubectl rollout status deployment/postgres
    kubectl rollout status deployment/login-monitor
    kubectl get pods,svc,pvc
    ```
 
-5. **Access the Service:**
+6. **Access & Verify Readiness:**
    ```bash
    minikube service login-monitor-service --url
+   curl -s http://$(minikube ip):30080/readyz
+   # {"db":"postgres","service":"login-monitor","status":"ready"}
    ```
-   *(Or check health directly: `curl -s http://$(minikube ip):30080/healthz`)*
+
+### Recovery Command (If You Block Your Own IP During Demo)
+```bash
+kubectl exec deployment/postgres -- psql -U loginmon -d loginmon -c "DELETE FROM blocked_ips; UPDATE login_logs SET cleared=1 WHERE status='FAILED';"
+```
 
 ---
 

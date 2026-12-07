@@ -10,12 +10,12 @@ services:
     ports:
       - "5050:5000"   # Maps host port 5050 to container port 5000 (distinct from VM port 8080)
     environment:
-      - DATABASE_URL=postgresql://loginmon:cloudsec@db:5432/loginmon
-      - SECRET_KEY=${SECRET_KEY:-docker-stage2-secret-key}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-loginmon}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-loginmon}
+      - SECRET_KEY=${SECRET_KEY:?Set SECRET_KEY in .env}
       - ADMIN_USER=${ADMIN_USER:-admin}
-      - ADMIN_PASS=${ADMIN_PASS:-cloud}
+      - ADMIN_PASS=${ADMIN_PASS:?Set ADMIN_PASS in .env}
       - ANALYST_USER=${ANALYST_USER:-analyst}
-      - ANALYST_PASS=${ANALYST_PASS:-view123}
+      - ANALYST_PASS=${ANALYST_PASS:?Set ANALYST_PASS in .env}
     depends_on:
       db:
         condition: service_healthy
@@ -28,13 +28,14 @@ services:
     container_name: login-monitor-db
     restart: unless-stopped
     environment:
-      - POSTGRES_USER=loginmon
-      - POSTGRES_PASSWORD=cloudsec
-      - POSTGRES_DB=loginmon
+      - POSTGRES_USER=${POSTGRES_USER:-loginmon}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      - POSTGRES_DB=${POSTGRES_DB:-loginmon}
+      - PGDATA=/var/lib/postgresql/data/pgdata
     volumes:
       - login_monitor_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U loginmon -d loginmon"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-loginmon} -d ${POSTGRES_DB:-loginmon}"]
       interval: 5s
       timeout: 5s
       retries: 5
