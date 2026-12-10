@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: login-monitor-hybrid
+  labels:
+    app: login-monitor-hybrid
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: login-monitor-hybrid
+  template:
+    metadata:
+      labels:
+        app: login-monitor-hybrid
+    spec:
+      containers:
+        - name: login-monitor
+          image: login-monitor:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 5000
+          env:
+            - name: PORT
+              value: "5000"
+          envFrom:
+            - secretRef:
+                name: login-monitor-hybrid-secret
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 5000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 5000
+            initialDelaySeconds: 10
+            periodSeconds: 15

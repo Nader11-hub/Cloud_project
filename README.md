@@ -53,12 +53,13 @@ This project, **"One Service, Four Ways: Login Monitor & Brute-Force Detection S
 - `PROJECT_PROPOSAL.md` & `PROJECT_PROPOSAL.pdf` — Week 9 Deliverable (D1).
 - `STAGE1_GUIDE.md` — Stage 1 (VM) setup and verification guide.
 - `STAGE2_GUIDE.md` — Stage 2 (Docker & Containers) setup and verification guide.
-- `k8s/` (`deployment.yaml`, `service.yaml`) & `STAGE3_GUIDE.md` — Stage 3 (Kubernetes / Minikube) manifests and guide.
+- `k8s/` (`deployment.yaml`, `postgres.yaml`, `service.yaml`, `secret.yaml.example`) & `STAGE3_GUIDE.md` — Stage 3 (Kubernetes / Minikube) manifests and guide.
+- `k8s/hybrid/` (`deployment.yaml`, `service.yaml`, `secret.yaml.example`) & `STAGE4_GUIDE.md` — Stage 4 (Hybrid Cloud: K8s Pods + VM PostgreSQL) manifests and guide.
 
 ---
 
 ## 4. Deployment Stages
-- ✅ **Stage 1: Virtual Machine** — See [STAGE1_GUIDE.md](STAGE1_GUIDE.md)
-- ✅ **Stage 2: Containers (Docker)** — See [STAGE2_GUIDE.md](STAGE2_GUIDE.md)
-- ✅ **Stage 3: Kubernetes (Minikube)** — See [STAGE3_GUIDE.md](STAGE3_GUIDE.md)
-- ⏳ **Stage 4: Hybrid Cloud** — Upcoming (Week 12)
+- ✅ **Stage 1: Virtual Machine** — See [STAGE1_GUIDE.md](STAGE1_GUIDE.md) (`http://localhost:8080`)
+- ✅ **Stage 2: Containers (Docker)** — See [STAGE2_GUIDE.md](STAGE2_GUIDE.md) (`http://localhost:5050`)
+- ✅ **Stage 3: Kubernetes (Minikube)** — See [STAGE3_GUIDE.md](STAGE3_GUIDE.md) (`http://192.168.49.2:30080`)
+- ✅ **Stage 4: Hybrid Cloud (K8s + VM DB)** — See [STAGE4_GUIDE.md](STAGE4_GUIDE.md) (`http://192.168.49.2:30081`)
