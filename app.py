@@ -108,325 +108,761 @@ init_db()
 
 HTML_TEMPLATE = """
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     {% if logged_in %}<meta http-equiv="refresh" content="30">{% endif %}
     <title>Login Monitor | SOC Dashboard</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Public+Sans:wght@400;500;600;700&family=Vollkorn:wght@600;700&display=swap" rel="stylesheet">
     <style>
         :root {
-            --bg-primary: #060b14;
-            --bg-card: rgba(10, 20, 40, 0.85);
-            --border-glow: rgba(0, 200, 255, 0.15);
-            --accent-cyan: #00d4ff;
-            --accent-green: #00ff88;
-            --accent-red: #ff4466;
-            --accent-yellow: #ffcc00;
-            --text-dim: #4a6080;
+            --srf-bg: #f3f1eb;
+            --srf-surface: #fcfbf8;
+            --srf-raised: #ffffff;
+            --srf-well: #ece9e0;
+            --srf-hover: #f6f4ee;
+            --srf-line: #dedace;
+            --srf-line-strong: #c3beaf;
+            --srf-ink: #1f1c17;
+            --srf-ink-2: #575246;
+            --srf-ink-3: #6e685b;
+            --srf-accent: #2b4e9b;
+            --srf-good: #2e6b3f;
+            --srf-bad: #a8392b;
+            --srf-warn: #8a6a0f;
+            --srf-gold: #b0851a;
+            --srf-cat-1: #2e6b3f;
+            --srf-cat-2: #a8392b;
+            --srf-cat-3: #c0921d;
+            --srf-display: "Vollkorn", Georgia, "Times New Roman", serif;
+            --srf-sans: "Public Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+            --srf-mono: "JetBrains Mono", ui-monospace, monospace;
         }
-        * { box-sizing: border-box; }
+        html[data-theme="dark"] {
+            --srf-bg: #141310;
+            --srf-surface: #1b1915;
+            --srf-raised: #22201b;
+            --srf-well: #292620;
+            --srf-hover: #25221c;
+            --srf-line: #343028;
+            --srf-line-strong: #4a4438;
+            --srf-ink: #ebe7de;
+            --srf-ink-2: #b9b2a4;
+            --srf-ink-3: #8a8375;
+            --srf-accent: #6893eb;
+            --srf-good: #52b76e;
+            --srf-bad: #e36555;
+            --srf-warn: #dfb037;
+            --srf-gold: #d6a42b;
+            --srf-cat-1: #52b76e;
+            --srf-cat-2: #e36555;
+            --srf-cat-3: #dfb037;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
-            background-color: var(--bg-primary);
-            background-image:
-                radial-gradient(ellipse at 20% 20%, rgba(0,80,160,0.12) 0%, transparent 50%),
-                radial-gradient(ellipse at 80% 80%, rgba(0,160,80,0.07) 0%, transparent 50%);
-            color: #cdd9e8;
-            font-family: 'Inter', sans-serif;
+            background: var(--srf-bg);
+            color: var(--srf-ink);
+            font-family: var(--srf-sans);
+            font-size: 14px;
+            line-height: 1.5;
             min-height: 100vh;
+            transition: background-color 0.25s ease, color 0.25s ease;
         }
-        body::before {
-            content: '';
-            position: fixed;
-            inset: 0;
-            background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px);
-            pointer-events: none;
-            z-index: 0;
+        @keyframes srf-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+        .srf-reveal { animation: srf-rise 0.35s ease both; }
+        .srf-top {
+            position: sticky; top: 0; z-index: 40;
+            background: color-mix(in srgb, var(--srf-surface) 92%, transparent);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid var(--srf-line);
         }
-        .container { position: relative; z-index: 1; }
-        .glass-card {
-            background: var(--bg-card);
-            border: 1px solid var(--border-glow);
-            border-radius: 16px;
-            backdrop-filter: blur(12px);
-            box-shadow: 0 0 30px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.05);
-            transition: border-color 0.3s, box-shadow 0.3s;
+        .srf-top-in {
+            max-width: 1220px; margin: 0 auto; padding: 12px 20px;
+            display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
         }
-        .glass-card:hover { border-color: rgba(0,200,255,0.3); box-shadow: 0 0 40px rgba(0,180,255,0.08), inset 0 1px 0 rgba(255,255,255,0.05); }
-        .stat-card { text-align: center; padding: 1.4rem 1rem; }
-        .stat-number { font-family: 'JetBrains Mono', monospace; font-size: 2.8rem; font-weight: 700; line-height: 1; margin-bottom: .3rem; }
-        .stat-label { font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; color: var(--text-dim); }
-        .stat-cyan   .stat-number { color: var(--accent-cyan); text-shadow: 0 0 20px rgba(0,212,255,0.4); }
-        .stat-red    .stat-number { color: var(--accent-red);  text-shadow: 0 0 20px rgba(255,68,102,0.4); }
-        .stat-green  .stat-number { color: var(--accent-green);text-shadow: 0 0 20px rgba(0,255,136,0.4); }
-        .stat-yellow .stat-number { color: var(--accent-yellow);text-shadow: 0 0 20px rgba(255,204,0,0.4); }
-        .stat-cyan   { border-color: rgba(0,212,255,0.25) !important; }
-        .stat-red    { border-color: rgba(255,68,102,0.25) !important; }
-        .stat-green  { border-color: rgba(0,255,136,0.25) !important; }
-        .stat-yellow { border-color: rgba(255,204,0,0.25) !important; }
-        .site-header { border-bottom: 1px solid rgba(0,200,255,0.1); padding-bottom: 1.2rem; margin-bottom: 1.8rem; }
-        .logo-title { font-family: 'JetBrains Mono', monospace; font-size: 1.3rem; font-weight: 700; color: var(--accent-cyan); text-shadow: 0 0 25px rgba(0,212,255,0.5); letter-spacing: .05em; }
-        .logo-title span { color: #fff; }
-        .pulse-dot { display: inline-block; width: 8px; height: 8px; background: var(--accent-green); border-radius: 50%; box-shadow: 0 0 8px var(--accent-green); animation: pulse 2s ease-in-out infinite; margin-right: 6px; }
-        @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.4;transform:scale(.8)} }
-        .chip { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: .3rem .75rem; font-size: .75rem; color: #7a9ab8; font-family: 'JetBrains Mono', monospace; }
-        .refresh-bar { height: 2px; background: linear-gradient(90deg, var(--accent-cyan), #818cf8, var(--accent-green)); animation: countdown 30s linear forwards; box-shadow: 0 0 8px rgba(0,212,255,0.6); }
-        @keyframes countdown { from { width:100%; } to { width:0%; } }
-        .section-title { font-size: .7rem; letter-spacing: .15em; text-transform: uppercase; color: var(--text-dim); margin-bottom: .8rem; }
-        .form-control-dark { background: rgba(255,255,255,0.03) !important; border: 1px solid rgba(255,255,255,0.08) !important; color: #cdd9e8 !important; border-radius: 10px !important; font-size: .88rem; transition: border-color .2s, box-shadow .2s; }
-        .form-control-dark:focus { border-color: rgba(0,212,255,0.4) !important; box-shadow: 0 0 0 3px rgba(0,212,255,0.08) !important; outline: none; }
-        .form-control-dark::placeholder { color: #3a5070; }
-        .form-label-dark { font-size: .75rem; letter-spacing:.05em; color: #4a6080; margin-bottom:.4rem; }
-        .btn-signin { background: linear-gradient(135deg, #0088cc, #005fa3); border: none; border-radius: 10px; font-size: .85rem; font-weight: 600; padding: .55rem; color: #fff; transition: opacity .2s, transform .1s, box-shadow .2s; box-shadow: 0 4px 15px rgba(0,120,200,0.3); }
-        .btn-signin:hover { opacity:.9; transform:translateY(-1px); box-shadow: 0 6px 20px rgba(0,120,200,0.45); color:#fff; }
-        .threat-panel { border-color: rgba(255,68,102,0.2) !important; }
-        .threat-active { border-left: 3px solid var(--accent-red); padding-left:.75rem; }
-        .threat-ip { font-family: 'JetBrains Mono', monospace; color: var(--accent-cyan); font-size:.85rem; }
-        .threat-count { font-size:.7rem; color: var(--accent-red); }
-        .btn-unblock { background: rgba(255,204,0,0.1); border: 1px solid rgba(255,204,0,0.3); color: var(--accent-yellow); border-radius: 8px; font-size:.72rem; padding:.2rem .6rem; transition: background .2s; }
-        .btn-unblock:hover { background: rgba(255,204,0,0.2); color: var(--accent-yellow); }
-        .btn-clear { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); color: #4a6080; border-radius: 10px; font-size:.78rem; padding:.45rem; width:100%; transition: all .2s; }
-        .btn-clear:hover { background:rgba(255,68,102,0.08); border-color:rgba(255,68,102,0.2); color:var(--accent-red); }
-        .log-table { color: #cdd9e8; border-collapse: separate; border-spacing: 0 4px; }
-        .log-table thead th { font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; color: var(--text-dim); border: none; padding: .4rem .8rem; background: transparent; }
-        .log-table tbody tr { background: rgba(255,255,255,0.02); border-radius: 10px; transition: background .15s; }
-        .log-table tbody tr:hover { background: rgba(0,212,255,0.04); }
-        .log-table tbody td { border: none; padding: .65rem .8rem; vertical-align: middle; font-size: .84rem; }
-        .log-table tbody td:first-child { border-radius: 10px 0 0 10px; }
-        .log-table tbody td:last-child  { border-radius: 0 10px 10px 0; }
-        .ts { font-family: 'JetBrains Mono', monospace; font-size:.75rem; color: #3a5070; }
-        .un { font-weight: 600; color: #cdd9e8; }
-        .ip-code { font-family: 'JetBrains Mono', monospace; color: var(--accent-cyan); font-size:.82rem; }
-        .badge-fail { background: rgba(255,68,102,0.15); color: var(--accent-red); border: 1px solid rgba(255,68,102,0.3); border-radius: 6px; font-size: .7rem; padding: .22rem .6rem; font-family: 'JetBrains Mono', monospace; }
-        .badge-ok { background: rgba(0,255,136,0.1); color: var(--accent-green); border: 1px solid rgba(0,255,136,0.25); border-radius: 6px; font-size: .7rem; padding: .22rem .6rem; font-family: 'JetBrains Mono', monospace; }
-        .filter-group .fbtn { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); color: #4a6080; border-radius: 8px; font-size: .75rem; padding: .3rem .75rem; cursor: pointer; transition: all .2s; }
-        .filter-group .fbtn:hover { background: rgba(255,255,255,0.06); color: #cdd9e8; }
-        .filter-group .fbtn.active { background: rgba(0,212,255,0.1); border-color: rgba(0,212,255,0.3); color: var(--accent-cyan); }
-        .action-alert { background: rgba(0,212,255,0.07); border: 1px solid rgba(0,212,255,0.2); border-radius: 10px; padding: .6rem .9rem; font-size: .82rem; color: var(--accent-cyan); }
-        .action-alert.danger { background:rgba(255,68,102,0.08); border-color:rgba(255,68,102,0.2); color:var(--accent-red); }
-        .action-alert.success{ background:rgba(0,255,136,0.07); border-color:rgba(0,255,136,0.2); color:var(--accent-green); }
-        .log-row.hidden { display: none; }
-        .empty-state { text-align:center; padding: 3rem 1rem; color: var(--text-dim); }
-        .empty-state i { font-size: 2.5rem; opacity: .3; }
-        ::-webkit-scrollbar { width: 5px; height: 5px; }
-        ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: rgba(0,212,255,0.2); border-radius: 10px; }
+        .srf-brand { display: flex; align-items: center; gap: 10px; }
+        .srf-logo {
+            width: 30px; height: 30px; border-radius: 8px;
+            background: var(--srf-accent); color: #fff;
+            display: grid; place-items: center; font-size: 15px;
+        }
+        .srf-name { font-family: var(--srf-display); font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+        .srf-vr { width: 1px; height: 18px; background: var(--srf-line-strong); }
+        .srf-tag { color: var(--srf-ink-3); font-size: 12.5px; }
+        .srf-top-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .srf-pill {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 4px 10px; border-radius: 999px;
+            background: var(--srf-well); border: 1px solid var(--srf-line);
+            color: var(--srf-ink-2); font-family: var(--srf-mono); font-size: 11.5px; text-decoration: none;
+        }
+        .srf-pill.good { color: var(--srf-good); border-color: color-mix(in srgb, var(--srf-good) 35%, var(--srf-line)); }
+        .srf-pill.warn { color: var(--srf-warn); border-color: color-mix(in srgb, var(--srf-warn) 35%, var(--srf-line)); }
+        .srf-pill.bad  { color: var(--srf-bad);  border-color: color-mix(in srgb, var(--srf-bad) 35%, var(--srf-line)); }
+        .srf-pill.bad:hover { background: color-mix(in srgb, var(--srf-bad) 12%, var(--srf-well)); }
+        .srf-dot-live { width: 7px; height: 7px; border-radius: 50%; background: var(--srf-good); display: inline-block; }
+        .srf-seg {
+            display: inline-flex; background: var(--srf-well); border: 1px solid var(--srf-line);
+            border-radius: 9px; padding: 2px; gap: 2px;
+        }
+        .srf-seg button {
+            border: 0; background: transparent; color: var(--srf-ink-2);
+            padding: 4px 10px; border-radius: 7px; font-size: 12px; font-weight: 600;
+            cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+            transition: background 0.15s, color 0.15s;
+        }
+        .srf-seg button.active, .srf-seg button[aria-pressed="true"] {
+            background: var(--srf-raised); color: var(--srf-ink);
+            box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+        }
+        .srf-main { max-width: 1220px; margin: 0 auto; padding: 24px 20px 44px; display: flex; flex-direction: column; gap: 18px; }
+        .srf-eyebrow { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--srf-ink-3); font-family: var(--srf-mono); }
+        .srf-h1 { font-family: var(--srf-display); font-size: clamp(26px, 3.2vw, 34px); font-weight: 700; letter-spacing: -0.02em; margin: 2px 0 6px; }
+        .srf-lede { color: var(--srf-ink-2); font-size: 14.5px; max-width: 78ch; }
+        .srf-card {
+            background: var(--srf-surface); border: 1px solid var(--srf-line);
+            border-radius: 14px; transition: border-color 0.2s;
+        }
+        .srf-pad { padding: 18px 20px; }
+        .srf-chead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+        .srf-ctitle { font-family: var(--srf-display); font-size: 17px; font-weight: 700; }
+        .srf-csub { color: var(--srf-ink-3); font-size: 12.5px; margin-top: 2px; }
+        .srf-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+        @media (max-width: 900px) { .srf-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        @media (max-width: 520px) { .srf-kpis { grid-template-columns: 1fr; } }
+        .srf-kpi {
+            text-align: left; background: var(--srf-surface); border: 1px solid var(--srf-line);
+            border-radius: 14px; padding: 14px 16px 12px; cursor: pointer;
+            display: flex; flex-direction: column; gap: 6px; transition: border-color 0.2s, transform 0.15s;
+        }
+        .srf-kpi:hover { border-color: var(--srf-line-strong); transform: translateY(-1px); }
+        .srf-kpi.on { border-color: var(--srf-accent); background: var(--srf-raised); }
+        .srf-kpi-top { display: flex; align-items: center; justify-content: space-between; }
+        .srf-kpi-label { font-size: 12.5px; font-weight: 600; color: var(--srf-ink-2); }
+        .srf-kpi-radio { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--srf-line-strong); display: grid; place-items: center; }
+        .srf-kpi-radio.on { border-color: var(--srf-accent); }
+        .srf-kpi-radio-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--srf-accent); opacity: 0; }
+        .srf-kpi-radio.on .srf-kpi-radio-dot { opacity: 1; }
+        .srf-kpi-value { font-family: var(--srf-display); font-size: 30px; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
+        .srf-kpi-foot { font-size: 12px; color: var(--srf-ink-3); display: flex; justify-content: space-between; }
+        .srf-spark { width: 100%; height: 28px; display: block; margin-top: 2px; }
+        .srf-spark-line { fill: none; stroke: var(--srf-line-strong); stroke-width: 1.8; }
+        .srf-spark-fill { fill: color-mix(in srgb, var(--srf-line-strong) 20%, transparent); }
+        .srf-kpi.on .srf-spark-line { stroke: var(--srf-accent); }
+        .srf-kpi.on .srf-spark-fill { fill: color-mix(in srgb, var(--srf-accent) 18%, transparent); }
+        .srf-grid-2 { display: grid; grid-template-columns: 350px 1fr; gap: 16px; align-items: start; }
+        .srf-cards3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+        @media (max-width: 980px) { .srf-grid-2, .srf-cards3 { grid-template-columns: 1fr; } }
+        .srf-stack { display: flex; flex-direction: column; gap: 14px; }
+        .srf-input {
+            width: 100%; padding: 9px 11px; border-radius: 9px;
+            border: 1px solid var(--srf-line-strong); background: var(--srf-raised);
+            color: var(--srf-ink); font-family: var(--srf-sans); font-size: 13.5px; outline: none;
+        }
+        .srf-input:focus { border-color: var(--srf-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--srf-accent) 16%, transparent); }
+        .srf-label { display: block; font-size: 12px; font-weight: 600; color: var(--srf-ink-2); margin-bottom: 5px; }
+        .srf-btn {
+            border: 1px solid transparent; border-radius: 9px; padding: 8px 14px;
+            font-family: var(--srf-sans); font-size: 13px; font-weight: 600; cursor: pointer;
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+            transition: opacity 0.15s, transform 0.1s;
+        }
+        .srf-btn:hover { opacity: 0.92; }
+        .srf-btn:active { transform: translateY(1px); }
+        .srf-btn-primary { background: var(--srf-accent); color: #fff; width: 100%; }
+        .srf-btn-bad { background: color-mix(in srgb, var(--srf-bad) 12%, var(--srf-surface)); border-color: color-mix(in srgb, var(--srf-bad) 40%, transparent); color: var(--srf-bad); }
+        .srf-btn-warn { background: color-mix(in srgb, var(--srf-warn) 14%, var(--srf-surface)); border-color: color-mix(in srgb, var(--srf-warn) 40%, transparent); color: var(--srf-warn); }
+        .srf-btn-clear { width: 100%; background: var(--srf-well); border-color: var(--srf-line); color: var(--srf-ink-2); }
+        .srf-btn-clear:hover { color: var(--srf-bad); border-color: color-mix(in srgb, var(--srf-bad) 35%, transparent); }
+        .srf-alert {
+            padding: 10px 12px; border-radius: 9px; font-size: 13px; border: 1px solid var(--srf-line);
+            background: var(--srf-well); color: var(--srf-ink);
+        }
+        .srf-alert.success { background: color-mix(in srgb, var(--srf-good) 12%, var(--srf-surface)); border-color: color-mix(in srgb, var(--srf-good) 35%, transparent); color: var(--srf-good); }
+        .srf-alert.danger  { background: color-mix(in srgb, var(--srf-bad) 12%, var(--srf-surface));  border-color: color-mix(in srgb, var(--srf-bad) 35%, transparent);  color: var(--srf-bad); }
+        .srf-alert.info    { background: color-mix(in srgb, var(--srf-accent) 10%, var(--srf-surface)); border-color: color-mix(in srgb, var(--srf-accent) 30%, transparent); color: var(--srf-accent); }
+        .srf-threat-row {
+            display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            padding: 8px 10px; border-radius: 9px; background: var(--srf-well); border-left: 3px solid var(--srf-bad);
+        }
+        .srf-ip { font-family: var(--srf-mono); font-size: 12.5px; font-weight: 600; color: var(--srf-ink); }
+        .srf-reason { font-size: 11.5px; color: var(--srf-bad); }
+        .srf-t-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px 12px; flex-wrap: wrap; }
+        .srf-t-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .srf-search {
+            display: flex; align-items: center; gap: 6px; padding: 5px 10px;
+            border: 1px solid var(--srf-line-strong); border-radius: 9px; background: var(--srf-raised);
+        }
+        .srf-search input { border: 0; outline: none; background: transparent; color: var(--srf-ink); font-size: 13px; width: 170px; }
+        .srf-t-wrap { overflow-x: auto; }
+        .srf-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .srf-table th {
+            text-align: left; padding: 9px 14px; font-size: 11.5px; text-transform: uppercase;
+            letter-spacing: 0.06em; color: var(--srf-ink-3); border-top: 1px solid var(--srf-line);
+            border-bottom: 1px solid var(--srf-line); background: var(--srf-well); cursor: pointer; user-select: none;
+        }
+        .srf-table td { padding: 10px 14px; border-bottom: 1px solid var(--srf-line); vertical-align: middle; }
+        .srf-table tbody tr:hover { background: var(--srf-hover); }
+        .srf-stand { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; font-family: var(--srf-mono); }
+        .srf-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+        .srf-dot.ok { background: var(--srf-good); }
+        .srf-dot.bad { background: var(--srf-bad); }
+        .srf-dot.warn { background: var(--srf-warn); }
+        .srf-t-foot {
+            display: flex; align-items: center; justify-content: space-between; padding: 12px 20px;
+            font-size: 12.5px; color: var(--srf-ink-3); flex-wrap: wrap; gap: 10px;
+        }
+        .srf-pager {
+            border: 1px solid var(--srf-line-strong); background: var(--srf-raised); color: var(--srf-ink);
+            border-radius: 7px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+        }
+        .srf-pager:disabled { opacity: 0.4; cursor: default; }
+        .srf-donut-wrap { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; justify-content: center; }
+        .srf-legend { list-style: none; display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 150px; }
+        .srf-legend li { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; padding: 4px 8px; border-radius: 7px; }
+        .srf-legend li:hover { background: var(--srf-hover); }
+        .srf-sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; margin-right: 7px; }
+        .srf-bars { list-style: none; display: flex; flex-direction: column; gap: 9px; }
+        .srf-bar-row { display: grid; grid-template-columns: 95px 1fr 38px; align-items: center; gap: 10px; font-size: 12.5px; }
+        .srf-bar-track { height: 8px; border-radius: 999px; background: var(--srf-well); overflow: hidden; }
+        .srf-bar-fill { height: 100%; border-radius: 999px; background: var(--srf-accent); }
+        .srf-lock-box { text-align: center; padding: 36px 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .srf-note { color: var(--srf-ink-3); font-size: 12px; text-align: center; padding-top: 8px; border-top: 1px solid var(--srf-line); }
+        .srf-refresh-bar { height: 2px; background: var(--srf-accent); animation: countdown 30s linear forwards; position: fixed; top: 0; left: 0; z-index: 9999; }
+        @keyframes countdown { from { width: 100%; } to { width: 0%; } }
+        /* Sentinel Core CyberneticEye */
+        .eye-container { position: relative; width: 132px; height: 84px; margin: 0 auto 18px; display: flex; align-items: center; justify-content: center; }
+        .eyeball {
+            position: relative; width: 112px; height: 70px; border-radius: 50%;
+            background: radial-gradient(circle at 50% 45%, #1d2636 0%, #0b0f17 75%);
+            border: 2px solid var(--srf-line-strong);
+            box-shadow: inset 0 0 18px rgba(0,0,0,0.85), 0 0 22px color-mix(in srgb, var(--srf-accent) 28%, transparent);
+            overflow: hidden;
+        }
+        .iris {
+            position: absolute; top: 50%; left: 50%; width: 42px; height: 42px;
+            transform: translate(-50%, -50%); border-radius: 50%;
+            background: radial-gradient(circle, #80bfff 0%, var(--srf-accent) 52%, #112244 100%);
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.7), 0 0 18px color-mix(in srgb, var(--srf-accent) 70%, transparent);
+            transition: transform 0.05s linear;
+        }
+        .pupil {
+            position: absolute; top: 50%; left: 50%; width: 18px; height: 18px;
+            transform: translate(-50%, -50%); border-radius: 50%; background: #05070b; overflow: hidden;
+        }
+        .scan-line {
+            position: absolute; inset: 0; height: 3px; margin: auto;
+            background: #80bfff; box-shadow: 0 0 8px #80bfff;
+            animation: scan 2.4s ease-in-out infinite;
+        }
+        .eyelid {
+            position: absolute; left: 50%; width: 120px; height: 16px;
+            background: var(--srf-surface); transform-origin: center; z-index: 3;
+            animation: blink 5s infinite; pointer-events: none;
+        }
+        .eyelid.top { top: -6px; border-bottom: 1.5px solid var(--srf-line-strong); border-radius: 50% 50% 0 0; }
+        .eyelid.bottom { bottom: -6px; border-top: 1.5px solid var(--srf-line-strong); border-radius: 0 0 50% 50%; }
+        @keyframes scan {
+            0%, 100% { transform: translateY(-100%); opacity: 0; }
+            15%, 85% { transform: translateY(0); opacity: 1; }
+            50% { transform: translateY(100%); opacity: 0.4; }
+        }
+        @keyframes blink {
+            0%, 95%, 100% { transform: scaleY(0.15) translateX(-50%); }
+            97.5% { transform: scaleY(2.2) translateX(-50%); }
+        }
     </style>
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('soc-theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+          document.documentElement.dataset.theme = t;
+        } catch (e) {}
+      })();
+    </script>
 </head>
 <body>
-<div class="refresh-bar position-fixed top-0 start-0" style="z-index:9999;"></div>
-<div class="container py-4">
+{% if logged_in %}<div class="srf-refresh-bar"></div>{% endif %}
 
-    <!-- HEADER -->
-    <header class="site-header d-flex justify-content-between align-items-center flex-wrap gap-3">
-        <div>
-            <div class="logo-title">🛡️ <span>Login</span>Monitor</div>
-            <div style="font-size:.7rem;color:#1a3050;letter-spacing:.1em;margin-top:3px;font-family:'JetBrains Mono',monospace;">CLOUD SECURITY OPERATIONS CENTER</div>
+<header class="srf-top">
+    <div class="srf-top-in">
+        <div class="srf-brand">
+            <span class="srf-logo"><i class="bi bi-shield-lock-fill"></i></span>
+            <span class="srf-name">LoginMonitor</span>
+            <span class="srf-vr" aria-hidden="true"></span>
+            <span class="srf-tag">SOC Security Account</span>
         </div>
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-            <div class="chip"><span class="pulse-dot"></span>LIVE</div>
-            <div class="chip"><i class="bi bi-hdd-stack" style="color:var(--accent-cyan)"></i>&nbsp;{{ hostname }}</div>
-            <div class="chip"><i class="bi bi-arrow-clockwise"></i>&nbsp;30s refresh</div>
+        <div class="srf-top-right">
+            <span class="srf-pill good"><span class="srf-dot-live"></span>LIVE</span>
+            <span class="srf-pill"><i class="bi bi-hdd-stack"></i>{{ hostname }}</span>
+            <span class="srf-pill"><i class="bi bi-database"></i>{{ db_engine }}</span>
             {% if is_admin %}
-            <div class="chip" style="border-color:rgba(0,255,136,0.3);color:var(--accent-green);"><i class="bi bi-shield-fill-check"></i>&nbsp;ADMIN</div>
-            <a href="/logout" class="chip text-decoration-none" style="color:var(--accent-red);border-color:rgba(255,68,102,0.2);"><i class="bi bi-box-arrow-right"></i>&nbsp;Logout</a>
+            <span class="srf-pill good"><i class="bi bi-shield-fill-check"></i>ADMIN</span>
+            <a href="/logout" class="srf-pill bad"><i class="bi bi-box-arrow-right"></i>Logout</a>
             {% elif logged_in %}
-            <div class="chip" style="border-color:rgba(255,204,0,0.3);color:var(--accent-yellow);"><i class="bi bi-eye"></i>&nbsp;SOC ANALYST</div>
-            <a href="/logout" class="chip text-decoration-none" style="color:var(--accent-red);border-color:rgba(255,68,102,0.2);"><i class="bi bi-box-arrow-right"></i>&nbsp;Logout</a>
+            <span class="srf-pill warn"><i class="bi bi-eye"></i>SOC ANALYST</span>
+            <a href="/logout" class="srf-pill bad"><i class="bi bi-box-arrow-right"></i>Logout</a>
             {% endif %}
+            <div class="srf-seg" role="group" aria-label="Theme">
+                <button type="button" id="theme-light" onclick="setTheme('light')"><i class="bi bi-sun"></i>Day</button>
+                <button type="button" id="theme-dark" onclick="setTheme('dark')"><i class="bi bi-moon"></i>Night</button>
+            </div>
         </div>
-    </header>
+    </div>
+</header>
+
+<main class="srf-main">
+    <div class="srf-reveal">
+        <p class="srf-eyebrow">Account as of LIVE · CET 322 Cloud Cybersecurity</p>
+        <h1 class="srf-h1">SOC Authentication Ledger</h1>
+        <p class="srf-lede">
+            {% if logged_in %}
+            Across the recorded audit window, <b>{{ stats.total }}</b> authentication attempts were logged on node <b>{{ hostname }}</b>
+            (<b>{{ stats.success }}</b> successful, <b>{{ stats.failed }}</b> failed, <b>{{ stats.blocked }}</b> blocked), with
+            <b>{{ flagged_ips|length }}</b> active threat source(s) flagged.
+            {% else %}
+            Authentication gateway monitoring brute-force attempts across a 5-minute sliding window. Sign in below to inspect live telemetry and audit logs.
+            {% endif %}
+        </p>
+    </div>
 
     {% if logged_in %}
-    <!-- STATS -->
-    <div class="row g-3 mb-4">
-        <div class="col-6 col-md-3"><div class="glass-card stat-card stat-cyan"><div class="stat-number">{{ stats.total }}</div><div class="stat-label"><i class="bi bi-activity"></i>&nbsp;Total Attempts</div></div></div>
-        <div class="col-6 col-md-3"><div class="glass-card stat-card stat-red"><div class="stat-number">{{ stats.failed }}</div><div class="stat-label"><i class="bi bi-x-circle"></i>&nbsp;Failed Logins</div></div></div>
-        <div class="col-6 col-md-3"><div class="glass-card stat-card stat-green"><div class="stat-number">{{ stats.success }}</div><div class="stat-label"><i class="bi bi-check-circle"></i>&nbsp;Successful</div></div></div>
-        <div class="col-6 col-md-3"><div class="glass-card stat-card stat-yellow"><div class="stat-number">{{ flagged_ips|length }}</div><div class="stat-label"><i class="bi bi-exclamation-triangle"></i>&nbsp;Active Threats</div></div></div>
+    <!-- 4 Interactive KPI Cards -->
+    <section class="srf-kpis srf-reveal" aria-label="Key figures">
+        <button type="button" class="srf-kpi on" id="kpi-all" onclick="selectMetric('all')">
+            <span class="srf-kpi-top"><span class="srf-kpi-label">Total Attempts</span><span class="srf-kpi-radio on"><span class="srf-kpi-radio-dot"></span></span></span>
+            <span class="srf-kpi-value">{{ stats.total }}</span>
+            <span class="srf-kpi-foot"><span>All recorded events</span><span>Node: {{ hostname[:12] }}</span></span>
+            <svg viewBox="0 0 100 28" preserveAspectRatio="none" class="srf-spark"><path id="sp-all-fill" class="srf-spark-fill"/><path id="sp-all-line" class="srf-spark-line" vector-effect="non-scaling-stroke"/></svg>
+        </button>
+        <button type="button" class="srf-kpi" id="kpi-FAILED" onclick="selectMetric('FAILED')">
+            <span class="srf-kpi-top"><span class="srf-kpi-label">Failed Logins</span><span class="srf-kpi-radio"><span class="srf-kpi-radio-dot"></span></span></span>
+            <span class="srf-kpi-value" style="color:var(--srf-bad)">{{ stats.failed }}</span>
+            <span class="srf-kpi-foot"><span>Invalid credentials</span><span>5-min window</span></span>
+            <svg viewBox="0 0 100 28" preserveAspectRatio="none" class="srf-spark"><path id="sp-fail-fill" class="srf-spark-fill"/><path id="sp-fail-line" class="srf-spark-line" vector-effect="non-scaling-stroke"/></svg>
+        </button>
+        <button type="button" class="srf-kpi" id="kpi-SUCCESS" onclick="selectMetric('SUCCESS')">
+            <span class="srf-kpi-top"><span class="srf-kpi-label">Successful</span><span class="srf-kpi-radio"><span class="srf-kpi-radio-dot"></span></span></span>
+            <span class="srf-kpi-value" style="color:var(--srf-good)">{{ stats.success }}</span>
+            <span class="srf-kpi-foot"><span>Verified sessions</span><span>RBAC enforced</span></span>
+            <svg viewBox="0 0 100 28" preserveAspectRatio="none" class="srf-spark"><path id="sp-ok-fill" class="srf-spark-fill"/><path id="sp-ok-line" class="srf-spark-line" vector-effect="non-scaling-stroke"/></svg>
+        </button>
+        <button type="button" class="srf-kpi" id="kpi-BLOCKED" onclick="selectMetric('BLOCKED')">
+            <span class="srf-kpi-top"><span class="srf-kpi-label">Active Threats</span><span class="srf-kpi-radio"><span class="srf-kpi-radio-dot"></span></span></span>
+            <span class="srf-kpi-value" style="color:var(--srf-warn)">{{ flagged_ips|length }}</span>
+            <span class="srf-kpi-foot"><span>Blocked attempts: {{ stats.blocked }}</span><span>Threshold ≥ 3</span></span>
+            <svg viewBox="0 0 100 28" preserveAspectRatio="none" class="srf-spark"><path id="sp-blk-fill" class="srf-spark-fill"/><path id="sp-blk-line" class="srf-spark-line" vector-effect="non-scaling-stroke"/></svg>
+        </button>
+    </section>
+
+    <!-- Trend Chart -->
+    <section class="srf-card srf-pad srf-reveal">
+        <div class="srf-chead">
+            <div>
+                <h2 class="srf-ctitle" id="trend-title">Authentication Activity — Recent Buckets</h2>
+                <p class="srf-csub">Grouped across the latest 50 audit entries. Click any KPI card above to filter both chart and ledger.</p>
+            </div>
+        </div>
+        <div style="width:100%;overflow:hidden;">
+            <svg id="trend-svg" viewBox="0 0 800 180" style="width:100%;height:180px;display:block;"></svg>
+        </div>
+    </section>
+
+    <!-- 3 Editorial Breakdown Cards -->
+    <div class="srf-cards3 srf-reveal">
+        <!-- Card 1: Status Donut -->
+        <section class="srf-card srf-pad">
+            <div class="srf-chead">
+                <div>
+                    <h2 class="srf-ctitle">Outcomes by Status</h2>
+                    <p class="srf-csub">Share of successful, failed, and blocked attempts.</p>
+                </div>
+            </div>
+            <div class="srf-donut-wrap">
+                <svg id="donut-svg" width="150" height="150" viewBox="0 0 150 150"></svg>
+                <ul class="srf-legend">
+                    <li><span><span class="srf-sw" style="background:var(--srf-cat-1)"></span>Success</span><b style="font-family:var(--srf-mono)">{{ stats.success }}</b></li>
+                    <li><span><span class="srf-sw" style="background:var(--srf-cat-2)"></span>Failed</span><b style="font-family:var(--srf-mono)">{{ stats.failed }}</b></li>
+                    <li><span><span class="srf-sw" style="background:var(--srf-cat-3)"></span>Blocked</span><b style="font-family:var(--srf-mono)">{{ stats.blocked }}</b></li>
+                </ul>
+            </div>
+        </section>
+
+        <!-- Card 2: Top Targeted Usernames -->
+        <section class="srf-card srf-pad">
+            <div class="srf-chead">
+                <div>
+                    <h2 class="srf-ctitle">Top Targeted Accounts</h2>
+                    <p class="srf-csub">Most frequent usernames in recent attempts.</p>
+                </div>
+            </div>
+            <ul class="srf-bars" id="top-users-bars"></ul>
+        </section>
+
+        <!-- Card 3: IP Mitigation & Active Threats -->
+        <section class="srf-card srf-pad srf-stack">
+            <div class="srf-chead" style="margin-bottom:0">
+                <div>
+                    <h2 class="srf-ctitle">Threat Detection &amp; Mitigation</h2>
+                    <p class="srf-csub">5-minute sliding window · Admin controls</p>
+                </div>
+            </div>
+            {% if message %}
+            <div class="srf-alert {{ alert_type }}" data-auto-dismiss><i class="bi bi-info-circle"></i>&nbsp;{{ message }}</div>
+            {% endif %}
+            {% if is_admin %}
+            <form method="POST" class="srf-stack" style="gap:8px;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="text" name="ip" class="srf-input" placeholder="Enter IP (e.g. 192.168.1.10)" required>
+                <div style="display:flex;gap:8px;">
+                    <button type="submit" formaction="/block" class="srf-btn srf-btn-bad" style="flex:1"><i class="bi bi-slash-circle"></i>Block IP</button>
+                    <button type="submit" formaction="/unblock" class="srf-btn srf-btn-warn" style="flex:1"><i class="bi bi-unlock-fill"></i>Unblock IP</button>
+                </div>
+            </form>
+            {% else %}
+            <div class="srf-alert"><i class="bi bi-lock"></i>&nbsp;Read-Only Analyst Mode — Admin required for IP mitigation.</div>
+            {% endif %}
+
+            {% if flagged_ips %}
+            <div class="srf-stack" style="gap:6px;">
+                {% for ip, reason in flagged_ips %}
+                <div class="srf-threat-row">
+                    <div><div class="srf-ip">{{ ip }}</div><div class="srf-reason">{{ reason }}</div></div>
+                    {% if is_admin %}
+                    <form action="/unblock" method="POST">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="ip" value="{{ ip }}">
+                        <button type="submit" class="srf-btn srf-btn-warn" style="padding:4px 10px;font-size:11.5px;">Unblock</button>
+                    </form>
+                    {% else %}
+                    <span style="font-size:11px;font-family:var(--srf-mono);color:var(--srf-ink-3)">READ-ONLY</span>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p style="font-size:12.5px;color:var(--srf-good);"><i class="bi bi-shield-check"></i>&nbsp;No active threats detected.</p>
+            {% endif %}
+
+            {% if is_admin %}
+            <form action="/clear-logs" method="POST" onsubmit="return confirm('Clear ALL audit logs?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="srf-btn srf-btn-clear"><i class="bi bi-trash3"></i>Clear All Logs</button>
+            </form>
+            {% endif %}
+        </section>
+    </div>
+
+    <!-- Searchable, Sortable, Paginated Audit Ledger -->
+    <section class="srf-card srf-reveal">
+        <div class="srf-t-toolbar">
+            <div>
+                <h2 class="srf-ctitle">Security Audit Log</h2>
+                <p class="srf-csub">Click column headings to sort, or filter by username, IP, or status.</p>
+            </div>
+            <div class="srf-t-tools">
+                <label class="srf-search">
+                    <i class="bi bi-search" style="color:var(--srf-ink-3)"></i>
+                    <input type="search" id="log-search" placeholder="Find user or IP..." oninput="renderTable(0)">
+                </label>
+                <div class="srf-seg" role="group" aria-label="Status filter">
+                    <button type="button" id="btn-all" class="active" onclick="selectMetric('all')">All ({{ stats.total }})</button>
+                    <button type="button" id="btn-FAILED" onclick="selectMetric('FAILED')">Failed ({{ stats.failed }})</button>
+                    <button type="button" id="btn-SUCCESS" onclick="selectMetric('SUCCESS')">Success ({{ stats.success }})</button>
+                    <button type="button" id="btn-BLOCKED" onclick="selectMetric('BLOCKED')">Blocked ({{ stats.blocked }})</button>
+                </div>
+            </div>
+        </div>
+        <div class="srf-t-wrap">
+            <table class="srf-table">
+                <thead>
+                    <tr>
+                        <th onclick="sortBy('timestamp')">Timestamp</th>
+                        <th onclick="sortBy('username')">Username</th>
+                        <th onclick="sortBy('ip')">IP Address</th>
+                        <th onclick="sortBy('status')">Standing</th>
+                    </tr>
+                </thead>
+                <tbody id="logsTableBody"></tbody>
+            </table>
+        </div>
+        <div class="srf-t-foot">
+            <span id="table-count">Showing 0 events</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+                <span id="table-page">Page 1 of 1</span>
+                <button type="button" class="srf-pager" id="btn-prev" onclick="changePage(-1)">Previous</button>
+                <button type="button" class="srf-pager" id="btn-next" onclick="changePage(1)">Next</button>
+            </div>
+        </div>
+    </section>
+
+    {% else %}
+    <!-- Zero-Trust Pre-Login View -->
+    <div class="srf-grid-2 srf-reveal">
+        <section class="srf-card srf-pad">
+            <div class="srf-chead">
+                <div>
+                    <h2 class="srf-ctitle">Authentication Terminal</h2>
+                    <p class="srf-csub">Sign in with SOC credentials to unlock telemetry.</p>
+                </div>
+            </div>
+            {% if message %}
+            <div class="srf-alert {{ alert_type }}" style="margin-bottom:12px;" data-auto-dismiss><i class="bi bi-info-circle"></i>&nbsp;{{ message }}</div>
+            {% endif %}
+            <form action="/login" method="POST" class="srf-stack">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div>
+                    <label class="srf-label">Username</label>
+                    <input type="text" name="username" class="srf-input" placeholder="enter username" required>
+                </div>
+                <div>
+                    <label class="srf-label">Password</label>
+                    <input type="password" name="password" class="srf-input" placeholder="••••••••" required>
+                </div>
+                <button type="submit" class="srf-btn srf-btn-primary"><i class="bi bi-shield-lock"></i>Authenticate</button>
+            </form>
+        </section>
+
+        <section class="srf-card srf-lock-box">
+            <div class="eye-container" aria-hidden="true">
+                <div class="eyelid top"></div>
+                <div class="eyeball">
+                    <div class="iris" id="sentinel-iris">
+                        <div class="pupil"><div class="scan-line"></div></div>
+                    </div>
+                </div>
+                <div class="eyelid bottom"></div>
+            </div>
+            <h2 class="srf-ctitle" style="font-size:20px;">AUTHENTICATION REQUIRED</h2>
+            <p class="srf-csub" style="max-width:400px;margin:8px auto 14px;">
+                Security metrics, threat detections, and audit logs are protected under Zero-Trust policy. Authenticate via the terminal to view live activity.
+            </p>
+            <span class="srf-pill"><i class="bi bi-key"></i>Restricted Access</span>
+        </section>
     </div>
     {% endif %}
 
-    <!-- MAIN GRID -->
-    <div class="row g-4">
-        <div class="col-md-4 d-flex flex-column gap-4">
-
-            {% if not logged_in %}
-            <!-- Authentication Terminal -->
-            <div class="glass-card p-4">
-                <div class="section-title"><i class="bi bi-terminal"></i>&nbsp;Authentication Terminal</div>
-                {% if message %}
-                <div class="action-alert {{ alert_type }} mb-3" data-auto-dismiss><i class="bi bi-info-circle"></i>&nbsp;{{ message }}</div>
-                {% endif %}
-                <form action="/login" method="POST">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <div class="mb-3">
-                        <label class="form-label-dark">Username</label>
-                        <input type="text" name="username" class="form-control form-control-dark" placeholder="enter username" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label-dark">Password</label>
-                        <input type="password" name="password" class="form-control form-control-dark" placeholder="••••••••" required>
-                    </div>
-                    <button type="submit" class="btn-signin w-100"><i class="bi bi-shield-lock"></i>&nbsp;Authenticate</button>
-                </form>
-            </div>
-            {% else %}
-            {% if message %}
-            <div class="action-alert {{ alert_type }}" data-auto-dismiss><i class="bi bi-info-circle"></i>&nbsp;{{ message }}</div>
-            {% endif %}
-            {% endif %}
-
-            {% if logged_in %}
-            <!-- Standalone IP Mitigation Card (Block & Unblock) -->
-            <div class="glass-card p-4">
-                <div class="section-title"><i class="bi bi-shield-shaded" style="color:var(--accent-cyan)"></i>&nbsp;IP Access Mitigation</div>
-                {% if is_admin %}
-                <form method="POST">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <div class="mb-2">
-                        <input type="text" name="ip" class="form-control form-control-dark" placeholder="Enter IP (e.g. 192.168.1.10)" required>
-                    </div>
-                    <div class="d-flex gap-2">
-                        <button type="submit" formaction="/block" class="btn flex-fill" style="background:rgba(255,68,102,0.15);border:1px solid rgba(255,68,102,0.4);color:var(--accent-red);font-weight:600;font-size:.82rem;border-radius:10px;padding:.45rem;">
-                            <i class="bi bi-slash-circle"></i>&nbsp;Block IP
-                        </button>
-                        <button type="submit" formaction="/unblock" class="btn flex-fill" style="background:rgba(255,204,0,0.15);border:1px solid rgba(255,204,0,0.4);color:var(--accent-yellow);font-weight:600;font-size:.82rem;border-radius:10px;padding:.45rem;">
-                            <i class="bi bi-unlock-fill"></i>&nbsp;Unblock IP
-                        </button>
-                    </div>
-                </form>
-                {% else %}
-                <div class="d-flex align-items-center justify-content-between p-2" style="background:rgba(255,255,255,0.02);border:1px dashed rgba(255,255,255,0.08);border-radius:8px;">
-                    <span style="font-size:.75rem;color:var(--text-dim);"><i class="bi bi-lock"></i> Admin privileges required</span>
-                    <span class="badge" style="background:rgba(255,204,0,0.1);color:var(--accent-yellow);font-size:.65rem;">RESTRICTED</span>
-                </div>
-                {% endif %}
-            </div>
-
-            <!-- Threats -->
-            <div class="glass-card p-4 threat-panel flex-grow-1">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <div class="section-title mb-0"><i class="bi bi-radar" style="color:var(--accent-red)"></i>&nbsp;Threat Detection</div>
-                    <span style="font-size:.68rem;color:#3a5070;font-family:'JetBrains Mono',monospace;">WINDOW: 5 MIN</span>
-                </div>
-                {% if flagged_ips %}
-                <div style="background:rgba(255,68,102,0.07);border:1px solid rgba(255,68,102,0.2);border-radius:10px;padding:.6rem .9rem;margin-bottom:1rem;font-size:.8rem;color:var(--accent-red);">
-                    <i class="bi bi-exclamation-triangle-fill"></i>&nbsp;<strong>{{ flagged_ips|length }}</strong> suspicious source(s) detected
-                </div>
-                <div class="d-flex flex-column gap-2 mb-3">
-                {% for ip, reason in flagged_ips %}
-                    <div class="threat-active d-flex justify-content-between align-items-center">
-                        <div><div class="threat-ip">{{ ip }}</div><div class="threat-count">{{ reason }}</div></div>
-                        {% if is_admin %}
-                        <form action="/unblock" method="POST">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                            <input type="hidden" name="ip" value="{{ ip }}">
-                            <button type="submit" class="btn-unblock"><i class="bi bi-shield-slash"></i>&nbsp;Unblock</button>
-                        </form>
-                        {% else %}
-                        <span style="font-size:.68rem;color:#3a5070;font-family:'JetBrains Mono',monospace;">READ-ONLY</span>
-                        {% endif %}
-                    </div>
-                {% endfor %}
-                </div>
-                {% else %}
-                <div class="text-center py-3">
-                    <i class="bi bi-shield-check" style="font-size:2.2rem;color:var(--accent-green);opacity:.6;display:block;margin-bottom:.5rem;"></i>
-                    <span style="font-size:.78rem;color:#2a5040;">No active threats detected</span>
-                </div>
-                {% endif %}
-                {% if is_admin %}
-                <form action="/clear-logs" method="POST" onsubmit="return confirm('Clear ALL audit logs?');" class="mt-2">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <button type="submit" class="btn-clear"><i class="bi bi-trash3"></i>&nbsp;Clear All Logs</button>
-                </form>
-                {% else %}
-                <div class="mt-2" style="text-align:center;font-size:.7rem;color:#2a4060;font-family:'JetBrains Mono',monospace;padding:.5rem;">
-                    <i class="bi bi-lock"></i>&nbsp;Clear Logs — Admin Only
-                </div>
-                {% endif %}
-            </div>
-            {% endif %}
-        </div>
-
-        <!-- Logs -->
-        <div class="col-md-8">
-            <div class="glass-card p-4 h-100">
-                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                    <div class="section-title mb-0"><i class="bi bi-journal-code" style="color:var(--accent-cyan)"></i>&nbsp;Security Audit Log</div>
-                    {% if logged_in %}
-                    <div class="filter-group d-flex gap-1">
-                        <button onclick="filterLogs('all')"     id="btn-all"     class="fbtn active">All&nbsp;<span style="opacity:.5">{{ stats.total }}</span></button>
-                        <button onclick="filterLogs('FAILED')"  id="btn-FAILED"  class="fbtn">Failed&nbsp;<span style="opacity:.5">{{ stats.failed }}</span></button>
-                        <button onclick="filterLogs('SUCCESS')" id="btn-SUCCESS" class="fbtn">Success&nbsp;<span style="opacity:.5">{{ stats.success }}</span></button>
-                    </div>
-                    {% endif %}
-                </div>
-                {% if logged_in %}
-                <div class="table-responsive">
-                    <table class="log-table w-100">
-                        <thead><tr><th>Timestamp</th><th>Username</th><th>IP Address</th><th>Status</th></tr></thead>
-                        <tbody id="logsTableBody">
-                        {% for log in logs %}
-                            <tr class="log-row" data-status="{{ log[4] }}">
-                                <td class="ts">{{ log[5] }}</td>
-                                <td class="un">{{ log[1] }}</td>
-                                <td><span class="ip-code">{{ log[2] }}</span></td>
-                                <td>{% if log[4] == 'SUCCESS' %}<span class="badge-ok">✓ SUCCESS</span>{% else %}<span class="badge-fail">✕ FAILED</span>{% endif %}</td>
-                            </tr>
-                        {% else %}
-                            <tr><td colspan="4"><div class="empty-state"><i class="bi bi-inbox d-block"></i><div class="mt-2" style="font-size:.82rem;">No events recorded yet</div></div></td></tr>
-                        {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-                {% if logs %}
-                <div class="d-flex justify-content-between align-items-center mt-3" style="font-size:.72rem;color:#2a4060;">
-                    <span>Showing last {{ logs|length }} events</span>
-                    <span><span class="pulse-dot" style="width:6px;height:6px;margin-right:4px;"></span>Live — refreshes in 30s</span>
-                </div>
-                {% endif %}
-                {% else %}
-                <div class="empty-state py-5 text-center">
-                    <i class="bi bi-shield-lock" style="font-size:3.5rem;color:var(--accent-cyan);opacity:0.6;display:block;margin-bottom:1rem;"></i>
-                    <div style="font-weight:700;letter-spacing:.05em;color:#cdd9e8;font-size:1.15rem;">AUTHENTICATION REQUIRED</div>
-                    <div class="mt-2" style="font-size:.85rem;color:var(--text-dim);max-width:380px;margin:0 auto;line-height:1.6;">
-                        Security metrics, threat detections, and audit logs are confidential. Please authenticate via the terminal on the left with valid credentials.
-                    </div>
-                    <div class="mt-3">
-                        <span class="chip" style="border-color:rgba(0,212,255,0.25);color:var(--accent-cyan);font-size:.75rem;">
-                            <i class="bi bi-key"></i> Restricted Access
-                        </span>
-                    </div>
-                </div>
-                {% endif %}
-            </div>
-        </div>
-    </div>
-</div>
+    <footer class="srf-note">
+        Login Monitor SOC · CET 322 Cloud Computing (VM · Docker · Kubernetes · Hybrid) · Node: {{ hostname }}
+    </footer>
+</main>
 
 <script>
+function setTheme(t) {
+    document.documentElement.dataset.theme = t;
+    try { localStorage.setItem('soc-theme', t); } catch (e) {}
+    syncThemeButtons();
+}
+function syncThemeButtons() {
+    var t = document.documentElement.dataset.theme || 'light';
+    var l = document.getElementById('theme-light');
+    var d = document.getElementById('theme-dark');
+    if (l && d) {
+        l.setAttribute('aria-pressed', t === 'light' ? 'true' : 'false');
+        d.setAttribute('aria-pressed', t === 'dark' ? 'true' : 'false');
+    }
+}
 document.addEventListener('DOMContentLoaded', function() {
-    const alert = document.querySelector('[data-auto-dismiss]');
-    if (alert) {
-        setTimeout(() => {
-            alert.style.transition = 'opacity 0.6s';
-            alert.style.opacity = '0';
-            setTimeout(() => alert.remove(), 600);
-        }, 3000);
+    syncThemeButtons();
+    var alertEl = document.querySelector('[data-auto-dismiss]');
+    if (alertEl) {
+        setTimeout(function() {
+            alertEl.style.transition = 'opacity 0.5s';
+            alertEl.style.opacity = '0';
+            setTimeout(function() { alertEl.remove(); }, 500);
+        }, 3500);
+    }
+    var iris = document.getElementById('sentinel-iris');
+    if (iris) {
+        window.addEventListener('mousemove', function(event) {
+            var eyeball = iris.parentElement;
+            if (!eyeball) return;
+            var rect = eyeball.getBoundingClientRect();
+            var eyeX = rect.left + rect.width / 2;
+            var eyeY = rect.top + rect.height / 2;
+            var deltaX = event.clientX - eyeX;
+            var deltaY = event.clientY - eyeY;
+            var maxTravel = rect.width / 4;
+            var angle = Math.atan2(deltaY, deltaX);
+            var distance = Math.min(Math.sqrt(deltaX * deltaX + deltaY * deltaY), maxTravel);
+            var moveX = Math.cos(angle) * distance;
+            var moveY = Math.sin(angle) * distance;
+            iris.style.transform = 'translate(calc(-50% + ' + moveX + 'px), calc(-50% + ' + moveY + 'px))';
+        });
     }
 });
-function filterLogs(status) {
-    document.querySelectorAll('#logsTableBody .log-row').forEach(r => {
-        r.classList.toggle('hidden', status !== 'all' && r.dataset.status !== status);
+
+{% if logged_in %}
+const LOGS = {{ logs_json | tojson }};
+let activeStatus = 'all';
+let sortKey = 'timestamp';
+let sortDir = -1;
+let currentPage = 0;
+const PAGE_SIZE = 10;
+
+function selectMetric(status) {
+    activeStatus = status;
+    currentPage = 0;
+    document.querySelectorAll('.srf-kpi').forEach(k => k.classList.remove('on'));
+    document.querySelectorAll('.srf-kpi-radio').forEach(r => r.classList.remove('on'));
+    const kpi = document.getElementById('kpi-' + status);
+    if (kpi) {
+        kpi.classList.add('on');
+        const radio = kpi.querySelector('.srf-kpi-radio');
+        if (radio) radio.classList.add('on');
+    }
+    ['all', 'FAILED', 'SUCCESS', 'BLOCKED'].forEach(s => {
+        const b = document.getElementById('btn-' + s);
+        if (b) b.classList.toggle('active', s === status);
     });
-    document.querySelectorAll('.fbtn').forEach(b => b.classList.remove('active'));
-    document.getElementById('btn-' + status).classList.add('active');
+    renderTrend(status);
+    renderTable(0);
 }
+
+function sortBy(key) {
+    if (sortKey === key) sortDir *= -1;
+    else { sortKey = key; sortDir = key === 'timestamp' ? -1 : 1; }
+    renderTable(0);
+}
+
+function changePage(delta) {
+    renderTable(currentPage + delta);
+}
+
+function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function renderTable(page) {
+    const q = (document.getElementById('log-search')?.value || '').trim().toLowerCase();
+    let rows = LOGS.filter(r => {
+        if (activeStatus !== 'all' && r.status !== activeStatus) return false;
+        if (q && !(`${r.username} ${r.ip} ${r.status}`).toLowerCase().includes(q)) return false;
+        return true;
+    });
+    rows.sort((a, b) => String(a[sortKey]).localeCompare(String(b[sortKey])) * sortDir);
+    const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+    currentPage = Math.max(0, Math.min(page, pages - 1));
+    const slice = rows.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
+    const tbody = document.getElementById('logsTableBody');
+    if (slice.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:28px;color:var(--srf-ink-3)">No matching audit records.</td></tr>';
+    } else {
+        tbody.innerHTML = slice.map(r => {
+            const tone = r.status === 'SUCCESS' ? 'ok' : (r.status === 'BLOCKED' ? 'warn' : 'bad');
+            const color = r.status === 'SUCCESS' ? 'var(--srf-good)' : (r.status === 'BLOCKED' ? 'var(--srf-warn)' : 'var(--srf-bad)');
+            return `<tr>
+                <td style="font-family:var(--srf-mono);font-size:12px;color:var(--srf-ink-3)">${esc(r.timestamp)}</td>
+                <td style="font-weight:600">${esc(r.username)}</td>
+                <td style="font-family:var(--srf-mono);color:var(--srf-accent)">${esc(r.ip)}</td>
+                <td><span class="srf-stand" style="color:${color}"><span class="srf-dot ${tone}"></span>${esc(r.status)}</span></td>
+            </tr>`;
+        }).join('');
+    }
+    document.getElementById('table-count').textContent = rows.length ? `${currentPage * PAGE_SIZE + 1}–${currentPage * PAGE_SIZE + slice.length} of ${rows.length} events` : '0 events';
+    document.getElementById('table-page').textContent = `Page ${currentPage + 1} of ${pages}`;
+    document.getElementById('btn-prev').disabled = currentPage === 0;
+    document.getElementById('btn-next').disabled = currentPage >= pages - 1;
+}
+
+function buildBuckets(status) {
+    const ordered = [...LOGS].reverse();
+    const n = 10;
+    const buckets = new Array(n).fill(0);
+    if (!ordered.length) return buckets;
+    ordered.forEach((r, idx) => {
+        if (status === 'all' || r.status === status) {
+            const b = Math.min(n - 1, Math.floor((idx / ordered.length) * n));
+            buckets[b]++;
+        }
+    });
+    return buckets;
+}
+
+function renderSpark(prefix, status) {
+    const vals = buildBuckets(status);
+    const peak = Math.max(1, ...vals);
+    const pts = vals.map((v, i) => [ (i / (vals.length - 1)) * 100, 26 - (v / peak) * 22 ]);
+    const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join('');
+    const f = document.getElementById(prefix + '-fill');
+    const l = document.getElementById(prefix + '-line');
+    if (l) l.setAttribute('d', d);
+    if (f) f.setAttribute('d', d + 'L100,28L0,28Z');
+}
+
+function renderTrend(status) {
+    const labels = { all: 'All Attempts', FAILED: 'Failed Logins', SUCCESS: 'Successful Logins', BLOCKED: 'Blocked Attempts' };
+    document.getElementById('trend-title').textContent = `${labels[status] || 'Activity'} — Recent Buckets`;
+    const vals = buildBuckets(status);
+    const peak = Math.max(1, ...vals);
+    const w = 800, h = 180, padL = 36, padR = 14, padT = 16, padB = 26;
+    const iw = w - padL - padR, ih = h - padT - padB;
+    const pts = vals.map((v, i) => [ padL + (i / (vals.length - 1)) * iw, padT + ih - (v / peak) * ih ]);
+    const line = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join('');
+    const area = line + `L${padL + iw},${padT + ih}L${padL},${padT + ih}Z`;
+    const svg = document.getElementById('trend-svg');
+    svg.innerHTML = `
+        <line x1="${padL}" y1="${padT + ih}" x2="${padL + iw}" y2="${padT + ih}" stroke="var(--srf-line-strong)" />
+        <line x1="${padL}" y1="${padT}" x2="${padL + iw}" y2="${padT}" stroke="var(--srf-line)" stroke-dasharray="3 3" />
+        <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" font-size="11" fill="var(--srf-ink-3)" font-family="var(--srf-mono)">${peak}</text>
+        <text x="${padL - 6}" y="${padT + ih}" text-anchor="end" font-size="11" fill="var(--srf-ink-3)" font-family="var(--srf-mono)">0</text>
+        <path d="${area}" fill="color-mix(in srgb, var(--srf-accent) 16%, transparent)" />
+        <path d="${line}" fill="none" stroke="var(--srf-accent)" stroke-width="2.4" stroke-linejoin="round" />
+        ${pts.map((p, i) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5" fill="var(--srf-raised)" stroke="var(--srf-accent)" stroke-width="2" />`).join('')}
+        <text x="${padL}" y="${h - 6}" font-size="11" fill="var(--srf-ink-3)" font-family="var(--srf-mono)">Oldest</text>
+        <text x="${padL + iw}" y="${h - 6}" text-anchor="end" font-size="11" fill="var(--srf-ink-3)" font-family="var(--srf-mono)">Latest</text>
+    `;
+}
+
+function renderDonut() {
+    const counts = [{{ stats.success }}, {{ stats.failed }}, {{ stats.blocked }}];
+    const colors = ['var(--srf-cat-1)', 'var(--srf-cat-2)', 'var(--srf-cat-3)'];
+    const total = counts.reduce((a, b) => a + b, 0);
+    const svg = document.getElementById('donut-svg');
+    const c = 75, r = 54, circ = 2 * Math.PI * r;
+    if (!total) {
+        svg.innerHTML = `<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="var(--srf-well)" stroke-width="18" />`;
+        return;
+    }
+    let offset = 0;
+    let segs = counts.map((v, i) => {
+        const len = (v / total) * circ;
+        const dash = `${len} ${circ - len}`;
+        const el = `<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${colors[i]}" stroke-width="18" stroke-dasharray="${dash}" stroke-dashoffset="${-offset}" transform="rotate(-90 ${c} ${c})" />`;
+        offset += len;
+        return el;
+    }).join('');
+    svg.innerHTML = segs + `<text x="${c}" y="${c + 5}" text-anchor="middle" font-family="var(--srf-display)" font-size="22" font-weight="700" fill="var(--srf-ink)">${total}</text>`;
+}
+
+function renderTopUsers() {
+    const map = {};
+    LOGS.forEach(r => { map[r.username] = (map[r.username] || 0) + 1; });
+    const top = Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const peak = Math.max(1, ...top.map(x => x[1]));
+    const ul = document.getElementById('top-users-bars');
+    if (!top.length) {
+        ul.innerHTML = '<li style="color:var(--srf-ink-3);font-size:12.5px;">No attempts recorded yet.</li>';
+        return;
+    }
+    ul.innerHTML = top.map(([u, cnt]) => `<li class="srf-bar-row">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600">${esc(u)}</span>
+        <span class="srf-bar-track"><span class="srf-bar-fill" style="width:${(cnt / peak) * 100}%"></span></span>
+        <span style="text-align:right;font-family:var(--srf-mono);font-weight:600">${cnt}</span>
+    </li>`).join('');
+}
+
+renderSpark('sp-all', 'all');
+renderSpark('sp-fail', 'FAILED');
+renderSpark('sp-ok', 'SUCCESS');
+renderSpark('sp-blk', 'BLOCKED');
+renderTrend('all');
+renderDonut();
+renderTopUsers();
+renderTable(0);
+{% endif %}
 </script>
 </body>
 </html>
@@ -515,17 +951,25 @@ def index():
     failed = cursor.fetchone()[0]
     cursor.execute("SELECT COUNT(*) FROM login_logs WHERE status='SUCCESS'")
     success = cursor.fetchone()[0]
+    cursor.execute("SELECT COUNT(*) FROM login_logs WHERE status='BLOCKED'")
+    blocked = cursor.fetchone()[0]
 
     flagged_ips = get_flagged_ips(cursor)
     conn.close()
 
-    stats = {'total': total, 'failed': failed, 'success': success}
+    stats = {'total': total, 'failed': failed, 'success': success, 'blocked': blocked}
+    logs_json = [
+        {'id': r[0], 'username': r[1], 'ip': r[2], 'status': r[4], 'timestamp': str(r[5])[:19]}
+        for r in logs
+    ] if logged_in else []
 
     return render_template_string(
         HTML_TEMPLATE,
         logs=logs,
+        logs_json=logs_json,
         flagged_ips=flagged_ips,
         hostname=hostname,
+        db_engine='PostgreSQL' if USE_POSTGRES else 'SQLite',
         message=message,
         alert_type=alert_type,
         stats=stats,
