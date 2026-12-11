@@ -1,5 +1,6 @@
 import os
 import time
+import hashlib
 import secrets
 import sqlite3
 from flask import Flask, request, jsonify, render_template_string, redirect, url_for, session, flash, get_flashed_messages
@@ -61,11 +62,13 @@ def init_db():
                         username TEXT NOT NULL,
                         ip_address TEXT NOT NULL,
                         user_agent TEXT,
+                        device_fp TEXT,
                         status TEXT NOT NULL,
                         cleared INTEGER DEFAULT 0,
                         timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                     )
                 ''')
+                cursor.execute('ALTER TABLE login_logs ADD COLUMN IF NOT EXISTS device_fp TEXT')
                 cursor.execute('''
                     CREATE TABLE IF NOT EXISTS blocked_ips (
                         ip_address TEXT PRIMARY KEY,
@@ -80,6 +83,7 @@ def init_db():
                         username TEXT NOT NULL,
                         ip_address TEXT NOT NULL,
                         user_agent TEXT,
+                        device_fp TEXT,
                         status TEXT NOT NULL,
                         cleared INTEGER DEFAULT 0,
                         timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -89,6 +93,8 @@ def init_db():
                 cols = [row[1] for row in cursor.fetchall()]
                 if 'cleared' not in cols:
                     cursor.execute('ALTER TABLE login_logs ADD COLUMN cleared INTEGER DEFAULT 0')
+                if 'device_fp' not in cols:
+                    cursor.execute('ALTER TABLE login_logs ADD COLUMN device_fp TEXT')
                 cursor.execute('''
                     CREATE TABLE IF NOT EXISTS blocked_ips (
                         ip_address TEXT PRIMARY KEY,
@@ -887,8 +893,16 @@ def get_client_ip():
     return request.remote_addr or '0.0.0.0'
 
 
+def get_device_fingerprint(user_agent):
+    """Build a per-browser fingerprint from signed session device_id + User-Agent (catches VPN IP hopping)."""
+    if 'device_id' not in session:
+        session['device_id'] = secrets.token_hex(12)
+    raw = f"{session['device_id']}|{user_agent or ''}".encode('utf-8')
+    return hashlib.sha256(raw).hexdigest()[:16]
+
+
 def get_flagged_ips(cursor):
-    """Return list of (ip_address, label) for active brute-force (per IP+user) and manually blocked IPs."""
+    """Return list of (ip_or_fp, label) for active brute-force (IP+user or Device+user) and manually blocked IPs."""
     cursor.execute(f'''
         SELECT ip_address, username, count(*)
         FROM login_logs
@@ -902,6 +916,21 @@ def get_flagged_ips(cursor):
     for ip, user, cnt in cursor.fetchall():
         auto_flagged[ip] = f"{cnt} failed attempts ({user})"
 
+    cursor.execute(f'''
+        SELECT device_fp, username, count(*)
+        FROM login_logs
+        WHERE status = 'FAILED'
+          AND cleared = 0
+          AND device_fp IS NOT NULL
+          AND timestamp >= {WINDOW_EXPR}
+        GROUP BY device_fp, username
+        HAVING count(*) >= 3
+    ''')
+    for fp, user, cnt in cursor.fetchall():
+        key = f"fp:{fp}"
+        if key not in auto_flagged:
+            auto_flagged[key] = f"{cnt} failed attempts via VPN/Device ({user})"
+
     cursor.execute('SELECT ip_address, reason FROM blocked_ips')
     for ip, reason in cursor.fetchall():
         auto_flagged[ip] = reason or "Manually blocked by Admin"
@@ -909,8 +938,8 @@ def get_flagged_ips(cursor):
     return sorted(auto_flagged.items(), key=lambda item: item[0])
 
 
-def is_ip_or_user_blocked(cursor, ip_address, username):
-    """Return True if IP is manually blocked or (ip_address, username) has >= 3 active failures in 5 min."""
+def is_ip_or_user_blocked(cursor, ip_address, username, device_fp):
+    """Return True if IP is manually blocked or (IP+user) or (device_fp+user) has >= 3 failures in 5 min."""
     cursor.execute(f'SELECT 1 FROM blocked_ips WHERE ip_address = {PH}', (ip_address,))
     if cursor.fetchone():
         return True
@@ -920,6 +949,14 @@ def is_ip_or_user_blocked(cursor, ip_address, username):
           AND cleared = 0
           AND timestamp >= {WINDOW_EXPR}
     ''', (ip_address, username))
+    if cursor.fetchone()[0] >= 3:
+        return True
+    cursor.execute(f'''
+        SELECT count(*) FROM login_logs
+        WHERE device_fp = {PH} AND username = {PH} AND status = 'FAILED'
+          AND cleared = 0
+          AND timestamp >= {WINDOW_EXPR}
+    ''', (device_fp, username))
     return cursor.fetchone()[0] >= 3
 
 
@@ -934,6 +971,7 @@ def index():
     is_admin = (role == 'admin')
     logged_in = (role in ('admin', 'analyst'))
     csrf_token = get_csrf_token()
+    get_device_fingerprint(request.headers.get('User-Agent', ''))
 
     conn = get_db()
     cursor = conn.cursor()
@@ -985,15 +1023,16 @@ def login():
     password = request.form.get('password', '').strip()
     ip_address = get_client_ip()
     user_agent = request.headers.get('User-Agent', '')
+    device_fp = get_device_fingerprint(user_agent)
 
     conn = get_db()
     cursor = conn.cursor()
-    blocked = is_ip_or_user_blocked(cursor, ip_address, username)
+    blocked = is_ip_or_user_blocked(cursor, ip_address, username, device_fp)
 
     if blocked:
         cursor.execute(
-            f'INSERT INTO login_logs (username, ip_address, user_agent, status) VALUES ({PH}, {PH}, {PH}, {PH})',
-            (username, ip_address, user_agent, 'BLOCKED')
+            f'INSERT INTO login_logs (username, ip_address, user_agent, device_fp, status) VALUES ({PH}, {PH}, {PH}, {PH}, {PH})',
+            (username, ip_address, user_agent, device_fp, 'BLOCKED')
         )
         conn.commit()
         conn.close()
@@ -1010,8 +1049,8 @@ def login():
         status, message, alert_type = 'FAILED', 'Invalid credentials. Attempt flagged.', 'danger'
 
     cursor.execute(
-        f'INSERT INTO login_logs (username, ip_address, user_agent, status) VALUES ({PH}, {PH}, {PH}, {PH})',
-        (username, ip_address, user_agent, status)
+        f'INSERT INTO login_logs (username, ip_address, user_agent, device_fp, status) VALUES ({PH}, {PH}, {PH}, {PH}, {PH})',
+        (username, ip_address, user_agent, device_fp, status)
     )
     conn.commit()
     conn.close()
@@ -1063,11 +1102,14 @@ def unblock():
     if target_ip:
         conn = get_db()
         cursor = conn.cursor()
-        cursor.execute(f'DELETE FROM blocked_ips WHERE ip_address = {PH}', (target_ip,))
-        cursor.execute(f"UPDATE login_logs SET cleared = 1 WHERE ip_address = {PH} AND status = 'FAILED'", (target_ip,))
+        if target_ip.startswith('fp:'):
+            cursor.execute(f"UPDATE login_logs SET cleared = 1 WHERE device_fp = {PH} AND status = 'FAILED'", (target_ip[3:],))
+        else:
+            cursor.execute(f'DELETE FROM blocked_ips WHERE ip_address = {PH}', (target_ip,))
+            cursor.execute(f"UPDATE login_logs SET cleared = 1 WHERE ip_address = {PH} AND status = 'FAILED'", (target_ip,))
         conn.commit()
         conn.close()
-        flash(f'IP {target_ip} unblocked (audit trail preserved).', 'info')
+        flash(f'{target_ip} unblocked (audit trail preserved).', 'info')
     else:
         flash('No IP specified.', 'info')
     return redirect(url_for('index'))
