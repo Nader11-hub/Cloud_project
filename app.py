@@ -26,6 +26,7 @@ if not ADMIN_PASS or not ANALYST_PASS:
     raise RuntimeError("ADMIN_PASS and ANALYST_PASS environment variables are required")
 
 TRUST_PROXY = os.environ.get('TRUST_PROXY', 'false').lower() == 'true'
+TRUST_CLOUDFLARE = os.environ.get('TRUST_CLOUDFLARE', 'false').lower() == 'true'
 
 DATABASE_URL = os.environ.get('DATABASE_URL', '').strip()
 USE_POSTGRES = DATABASE_URL.startswith('postgres')
@@ -874,7 +875,11 @@ def verify_csrf():
 
 
 def get_client_ip():
-    """Extract client IP; behind Nginx (TRUST_PROXY=true), trust only X-Real-IP."""
+    """Extract client IP from trusted proxy/tunnel headers or direct socket."""
+    if TRUST_CLOUDFLARE:
+        cf_ip = request.headers.get('CF-Connecting-IP')
+        if cf_ip:
+            return cf_ip.strip()
     if TRUST_PROXY:
         x_real = request.headers.get('X-Real-IP')
         if x_real:

@@ -16,6 +16,7 @@ services:
       - ADMIN_PASS=${ADMIN_PASS:?Set ADMIN_PASS in .env}
       - ANALYST_USER=${ANALYST_USER:-analyst}
       - ANALYST_PASS=${ANALYST_PASS:?Set ANALYST_PASS in .env}
+      - TRUST_CLOUDFLARE=${TRUST_CLOUDFLARE:-true}
     depends_on:
       db:
         condition: service_healthy
