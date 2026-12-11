@@ -333,45 +333,45 @@ HTML_TEMPLATE = """
         .srf-refresh-bar { height: 2px; background: var(--srf-accent); animation: countdown 30s linear forwards; position: fixed; top: 0; left: 0; z-index: 9999; }
         @keyframes countdown { from { width: 100%; } to { width: 0%; } }
         /* Sentinel Core CyberneticEye */
-        .eye-container { position: relative; width: 132px; height: 84px; margin: 0 auto 18px; display: flex; align-items: center; justify-content: center; }
+        .eye-container { position: relative; width: 184px; height: 112px; margin: 0 auto 20px; display: flex; align-items: center; justify-content: center; }
         .eyeball {
-            position: relative; width: 112px; height: 70px; border-radius: 50%;
-            background: radial-gradient(circle at 50% 45%, #1d2636 0%, #0b0f17 75%);
-            border: 2px solid var(--srf-line-strong);
-            box-shadow: inset 0 0 18px rgba(0,0,0,0.85), 0 0 22px color-mix(in srgb, var(--srf-accent) 28%, transparent);
+            position: relative; width: 164px; height: 92px; border-radius: 50%;
+            background: radial-gradient(circle at 50% 45%, #1e293b 0%, #090d16 78%);
+            border: 2.5px solid #58a6ff;
+            box-shadow: inset 0 0 22px rgba(0,0,0,0.9), 0 0 28px rgba(88, 166, 255, 0.45);
             overflow: hidden;
         }
         .iris {
-            position: absolute; top: 50%; left: 50%; width: 42px; height: 42px;
+            position: absolute; top: 50%; left: 50%; width: 54px; height: 54px;
             transform: translate(-50%, -50%); border-radius: 50%;
-            background: radial-gradient(circle, #80bfff 0%, var(--srf-accent) 52%, #112244 100%);
-            box-shadow: inset 0 0 10px rgba(0,0,0,0.7), 0 0 18px color-mix(in srgb, var(--srf-accent) 70%, transparent);
+            background: radial-gradient(circle, #93c5fd 0%, #3b82f6 48%, #1e3a8a 100%);
+            box-shadow: inset 0 0 12px rgba(0,0,0,0.75), 0 0 22px rgba(88, 166, 255, 0.85);
             transition: transform 0.05s linear;
         }
         .pupil {
-            position: absolute; top: 50%; left: 50%; width: 18px; height: 18px;
-            transform: translate(-50%, -50%); border-radius: 50%; background: #05070b; overflow: hidden;
+            position: absolute; top: 50%; left: 50%; width: 22px; height: 22px;
+            transform: translate(-50%, -50%); border-radius: 50%; background: #020617;
+            box-shadow: 0 0 6px rgba(0,0,0,0.9); overflow: hidden;
         }
         .scan-line {
-            position: absolute; inset: 0; height: 3px; margin: auto;
-            background: #80bfff; box-shadow: 0 0 8px #80bfff;
-            animation: scan 2.4s ease-in-out infinite;
+            position: absolute; left: 0; right: 0; top: 50%; height: 3px;
+            background: #e0f2fe; box-shadow: 0 0 10px #60a5fa;
+            animation: scan 2.2s ease-in-out infinite;
         }
         .eyelid {
-            position: absolute; left: 50%; width: 120px; height: 16px;
-            background: var(--srf-surface); transform-origin: center; z-index: 3;
-            animation: blink 5s infinite; pointer-events: none;
+            position: absolute; left: 50%; width: 170px; height: 48px;
+            background: var(--srf-surface); z-index: 3; pointer-events: none;
+            animation: blink 5s infinite;
         }
-        .eyelid.top { top: -6px; border-bottom: 1.5px solid var(--srf-line-strong); border-radius: 50% 50% 0 0; }
-        .eyelid.bottom { bottom: -6px; border-top: 1.5px solid var(--srf-line-strong); border-radius: 0 0 50% 50%; }
+        .eyelid.top { top: 4px; transform-origin: top center; border-bottom: 2px solid #58a6ff; border-radius: 50% 50% 0 0; }
+        .eyelid.bottom { bottom: 4px; transform-origin: bottom center; border-top: 2px solid #58a6ff; border-radius: 0 0 50% 50%; }
         @keyframes scan {
-            0%, 100% { transform: translateY(-100%); opacity: 0; }
-            15%, 85% { transform: translateY(0); opacity: 1; }
-            50% { transform: translateY(100%); opacity: 0.4; }
+            0%, 100% { transform: translateY(-10px); opacity: 0.2; }
+            50% { transform: translateY(10px); opacity: 1; }
         }
         @keyframes blink {
-            0%, 95%, 100% { transform: scaleY(0.15) translateX(-50%); }
-            97.5% { transform: scaleY(2.2) translateX(-50%); }
+            0%, 94%, 100% { transform: translateX(-50%) scaleY(0); }
+            97% { transform: translateX(-50%) scaleY(1); }
         }
     </style>
     <script>
@@ -417,15 +417,6 @@ HTML_TEMPLATE = """
     <div class="srf-reveal">
         <p class="srf-eyebrow">Account as of LIVE · CET 322 Cloud Cybersecurity</p>
         <h1 class="srf-h1">SOC Authentication Ledger</h1>
-        <p class="srf-lede">
-            {% if logged_in %}
-            Across the recorded audit window, <b>{{ stats.total }}</b> authentication attempts were logged on node <b>{{ hostname }}</b>
-            (<b>{{ stats.success }}</b> successful, <b>{{ stats.failed }}</b> failed, <b>{{ stats.blocked }}</b> blocked), with
-            <b>{{ flagged_ips|length }}</b> active threat source(s) flagged.
-            {% else %}
-            Authentication gateway monitoring brute-force attempts across a 5-minute sliding window. Sign in below to inspect live telemetry and audit logs.
-            {% endif %}
-        </p>
     </div>
 
     {% if logged_in %}
@@ -433,7 +424,7 @@ HTML_TEMPLATE = """
     <section class="srf-kpis srf-reveal" aria-label="Key figures">
         <button type="button" class="srf-kpi on" id="kpi-all" onclick="selectMetric('all')">
             <span class="srf-kpi-top"><span class="srf-kpi-label">Total Attempts</span><span class="srf-kpi-radio on"><span class="srf-kpi-radio-dot"></span></span></span>
-            <span class="srf-kpi-value">{{ stats.total }}</span>
+            <span class="srf-kpi-value" style="color:var(--srf-accent)">{{ stats.total }}</span>
             <span class="srf-kpi-foot"><span>All recorded events</span><span>Node: {{ hostname[:12] }}</span></span>
             <svg viewBox="0 0 100 28" preserveAspectRatio="none" class="srf-spark"><path id="sp-all-fill" class="srf-spark-fill"/><path id="sp-all-line" class="srf-spark-line" vector-effect="non-scaling-stroke"/></svg>
         </button>
